@@ -1,0 +1,2 @@
+"""Report construction and output."""
+
