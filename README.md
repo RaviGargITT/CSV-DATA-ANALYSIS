@@ -25,7 +25,7 @@ read-only by default; derived data and reports will be written separately.
 
 ## Implemented
 
-Steps 1 and 2 are in place. The `profile` command reads a CSV as UTF-8 (also
+Steps 1 through 4 are in place. The `profile` command reads a CSV as UTF-8 (also
 accepting a UTF-8 BOM), checks its header and row widths, and displays:
 
 - Row and column counts.
@@ -37,12 +37,28 @@ Type inference is intentionally conservative: it recognizes booleans,
 integers, and numbers; other non-empty values are reported as text. It does
 not modify the source file.
 
+The `validate` command checks for blank values in any column and duplicate
+rows. Optional `--required-column` checks that columns exist in the header;
+`--unique-column` checks that non-empty values are unique. It reports all
+findings without changing the CSV. Exit code `0` means no issues, `1` means
+validation findings, and `2` means the file could not be read or parsed.
+
+The `clean` command applies only explicitly requested operations: trimming cell
+whitespace, removing fully blank rows, removing duplicate rows, and selecting
+columns. Operations run in that order; duplicate rows are compared after
+trimming and column selection. The first matching row is retained. The source
+is never modified, the output path is required, and existing output files are
+not overwritten. The command prints a row/column and removal summary; `--json`
+returns the same summary as JSON. It exits with code `0` when the output is
+written and `2` when input, options, or output paths are invalid.
+
 ## Project layout
 
 ```text
 .
 ├── README.md
 ├── pyproject.toml
+├── examples/                  # Small CSVs for trying the CLI
 ├── src/
 │   └── csv_analyzer/
 │       ├── application/       # Use-case orchestration
@@ -82,6 +98,27 @@ Profile a file:
 ```powershell
 csv-analyzer profile .\data\example.csv
 csv-analyzer profile .\data\example.csv --json
+csv-analyzer validate .\data\example.csv
+csv-analyzer validate .\data\example.csv --required-column id --unique-column id
+csv-analyzer validate .\data\example.csv --json
+csv-analyzer clean .\data\example.csv --output .\data\cleaned.csv --trim-whitespace --drop-empty-rows --drop-duplicate-rows
+csv-analyzer clean .\data\example.csv --output .\data\selected.csv --select-column id --select-column name
 ```
 
-The JSON option writes the same profile to standard output as JSON.
+Use `--json` with `profile`, `validate`, or `clean` to write the corresponding
+result to standard output as JSON.
+
+Try the included examples from the project root:
+
+```powershell
+csv-analyzer profile .\examples\customers.csv
+csv-analyzer validate .\examples\customers.csv --required-column customer_id --unique-column customer_id
+csv-analyzer validate .\examples\customers_messy.csv --required-column customer_id --unique-column customer_id
+csv-analyzer clean .\examples\customers_messy.csv --output "$env:TEMP\customers_cleaned.csv" --trim-whitespace --drop-empty-rows --drop-duplicate-rows
+```
+
+The clean example should validate successfully. The messy example is
+intentionally invalid; validation returns exit code `1` and reports missing
+values and duplicates. Cleaning it should create a file matching
+`customers.csv` in your Windows temporary folder. Tests also exercise these
+sample inputs with the CLI.
