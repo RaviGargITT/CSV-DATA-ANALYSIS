@@ -25,7 +25,7 @@ read-only by default; derived data and reports will be written separately.
 
 ## Implemented
 
-Steps 1 through 4 are in place. The `profile` command reads a CSV as UTF-8 (also
+Steps 1 through 5 are in place. The `profile` command reads a CSV as UTF-8 (also
 accepting a UTF-8 BOM), checks its header and row widths, and displays:
 
 - Row and column counts.
@@ -51,6 +51,14 @@ is never modified, the output path is required, and existing output files are
 not overwritten. The command prints a row/column and removal summary; `--json`
 returns the same summary as JSON. It exits with code `0` when the output is
 written and `2` when input, options, or output paths are invalid.
+
+The `analyze` command adds numeric totals and the five most frequent non-numeric
+values to the profile, then calculates an explainable quality score. The score
+is the equal-weight average of completeness (non-missing data cells divided by
+all data cells) and row uniqueness (rows minus repeated rows, divided by rows).
+The report includes both component scores and their counts. Files with no data
+rows have no quality score. This is a simple, transparent indicator, not a
+substitute for domain-specific validation rules.
 
 ## Project layout
 
@@ -98,6 +106,8 @@ Profile a file:
 ```powershell
 csv-analyzer profile .\data\example.csv
 csv-analyzer profile .\data\example.csv --json
+csv-analyzer analyze .\data\example.csv
+csv-analyzer analyze .\data\example.csv --json
 csv-analyzer validate .\data\example.csv
 csv-analyzer validate .\data\example.csv --required-column id --unique-column id
 csv-analyzer validate .\data\example.csv --json
@@ -105,13 +115,14 @@ csv-analyzer clean .\data\example.csv --output .\data\cleaned.csv --trim-whitesp
 csv-analyzer clean .\data\example.csv --output .\data\selected.csv --select-column id --select-column name
 ```
 
-Use `--json` with `profile`, `validate`, or `clean` to write the corresponding
-result to standard output as JSON.
+Use `--json` with `profile`, `analyze`, `validate`, or `clean` to write the
+corresponding result to standard output as JSON.
 
 Try the included examples from the project root:
 
 ```powershell
 csv-analyzer profile .\examples\customers.csv
+csv-analyzer analyze .\examples\customers.csv
 csv-analyzer validate .\examples\customers.csv --required-column customer_id --unique-column customer_id
 csv-analyzer validate .\examples\customers_messy.csv --required-column customer_id --unique-column customer_id
 csv-analyzer clean .\examples\customers_messy.csv --output "$env:TEMP\customers_cleaned.csv" --trim-whitespace --drop-empty-rows --drop-duplicate-rows

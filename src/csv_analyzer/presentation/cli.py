@@ -5,8 +5,10 @@ from pathlib import Path
 from typing import Sequence
 
 from csv_analyzer.application.clean_csv import clean_csv
+from csv_analyzer.application.analyze_csv import analyze_csv
 from csv_analyzer.application.validate_csv import validate_csv
 from csv_analyzer.application.profile_csv import profile_csv
+from csv_analyzer.domain.analysis import AnalysisReport
 from csv_analyzer.domain.cleaning import CleaningOptions, CleaningSummary, CsvCleaningError
 from csv_analyzer.domain.profile import CsvProfile
 from csv_analyzer.domain.validation import ValidationReport
@@ -26,6 +28,16 @@ def _build_parser() -> argparse.ArgumentParser:
         "--json",
         action="store_true",
         help="Write the profile as JSON.",
+    )
+    analyze_command = commands.add_parser(
+        "analyze",
+        help="Summarize columns and assess data quality.",
+    )
+    analyze_command.add_argument("csv_path", type=Path, help="Path to the CSV file.")
+    analyze_command.add_argument(
+        "--json",
+        action="store_true",
+        help="Write the analysis report as JSON.",
     )
     validate_command = commands.add_parser(
         "validate",
@@ -117,6 +129,14 @@ def main(argv: Sequence[str] | None = None) -> int:
                 _print_profile(profile)
             return 0
 
+        if arguments.command == "analyze":
+            analysis = analyze_csv(arguments.csv_path)
+            if arguments.json:
+                print(json.dumps(analysis.to_dict(), indent=2))
+            else:
+                _print_analysis(analysis)
+            return 0
+
         if arguments.command == "clean":
             summary = clean_csv(
                 arguments.csv_path,
@@ -184,3 +204,32 @@ def _print_cleaning_summary(summary: CleaningSummary) -> None:
     )
     print(f"Empty rows removed: {summary.removed_empty_rows}")
     print(f"Duplicate rows removed: {summary.removed_duplicate_rows}")
+
+
+def _print_analysis(analysis: AnalysisReport) -> None:
+    print(f"Rows: {analysis.row_count}")
+    print(f"Columns: {analysis.column_count}")
+    print(f"Duplicate rows: {analysis.duplicate_row_count}")
+
+    for column in analysis.columns:
+        print(
+            f"\n{column.name}: {column.inferred_type} "
+            f"(present: {column.present_count}, missing: {column.missing_count}, "
+            f"distinct: {column.distinct_count})"
+        )
+        if column.total is not None:
+            print(
+                f"  min: {column.minimum}, max: {column.maximum}, "
+                f"sum: {column.total}, mean: {column.mean:.6g}"
+            )
+        for frequency in column.top_values:
+            print(f"  {frequency.value}: {frequency.count}")
+
+    if analysis.quality.score is None:
+        print(f"\nData quality: not applicable. {analysis.quality.explanation}")
+        return
+
+    print(f"\nData quality score: {analysis.quality.score:.2f}/100")
+    print(f"  Completeness: {analysis.quality.completeness_score:.2f}/100")
+    print(f"  Row uniqueness: {analysis.quality.row_uniqueness_score:.2f}/100")
+    print(f"  Explanation: {analysis.quality.explanation}")
