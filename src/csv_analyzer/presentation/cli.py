@@ -6,6 +6,7 @@ from typing import Sequence
 
 from csv_analyzer.application.clean_csv import clean_csv
 from csv_analyzer.application.analyze_csv import analyze_csv
+from csv_analyzer.application.run_workflow import run_workflow
 from csv_analyzer.application.validate_csv import validate_csv
 from csv_analyzer.application.profile_csv import profile_csv
 from csv_analyzer.domain.analysis import AnalysisReport
@@ -14,6 +15,8 @@ from csv_analyzer.domain.profile import CsvProfile
 from csv_analyzer.domain.validation import ValidationReport
 from csv_analyzer.infrastructure.csv_reader import CsvInputError
 from csv_analyzer.infrastructure.csv_writer import CsvOutputError
+from csv_analyzer.infrastructure.workflow_reader import WorkflowDefinitionError
+from csv_analyzer.reporting.workflow_report import WorkflowReportError
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -101,6 +104,21 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Write the cleaning summary as JSON.",
     )
+    workflow_command = commands.add_parser(
+        "run",
+        help="Run a JSON workflow and save its execution report.",
+    )
+    workflow_command.add_argument(
+        "workflow_path",
+        type=Path,
+        help="Path to a JSON workflow definition.",
+    )
+    workflow_command.add_argument(
+        "--report",
+        required=True,
+        type=Path,
+        help="Path for a new JSON execution report; existing files are not overwritten.",
+    )
     return parser
 
 
@@ -119,6 +137,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             "clean requires at least one operation: --trim-whitespace, "
             "--drop-empty-rows, --drop-duplicate-rows, or --select-column."
         )
+
+    if arguments.command == "run":
+        try:
+            report = run_workflow(arguments.workflow_path, arguments.report)
+        except (WorkflowDefinitionError, WorkflowReportError) as error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 2
+        print(f"Workflow '{report.workflow_name}' {report.status}.")
+        print(f"Execution report: {report.report_path}")
+        return 0 if report.status == "success" else 1
 
     try:
         if arguments.command == "profile":

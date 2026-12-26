@@ -1,0 +1,181 @@
+from datetime import datetime, timezone
+from pathlib import Path
+
+from csv_analyzer.application.analyze_csv import analyze_csv
+from csv_analyzer.application.clean_csv import clean_csv
+from csv_analyzer.application.profile_csv import profile_csv
+from csv_analyzer.application.validate_csv import validate_csv
+from csv_analyzer.domain.cleaning import CleaningOptions, CsvCleaningError
+from csv_analyzer.domain.workflow import (
+    AnalyzeStep,
+    CleanStep,
+    ProfileStep,
+    ValidateStep,
+    WorkflowDefinition,
+    WorkflowRunReport,
+    WorkflowStep,
+    WorkflowStepResult,
+)
+from csv_analyzer.infrastructure.csv_reader import CsvInputError
+from csv_analyzer.infrastructure.csv_writer import CsvOutputError
+from csv_analyzer.infrastructure.workflow_reader import (
+    read_workflow,
+)
+from csv_analyzer.reporting.workflow_report import (
+    WorkflowReportError,
+    write_workflow_report,
+)
+
+
+def run_workflow(
+    definition_path: str | Path,
+    report_path: str | Path,
+) -> WorkflowRunReport:
+    workflow = read_workflow(definition_path)
+    destination = Path(report_path).resolve()
+    _check_report_destination(workflow, destination)
+
+    started_at = _current_timestamp()
+    step_results: list[WorkflowStepResult] = []
+    current_input = workflow.input_path
+    run_status = "success"
+
+    for number, step in enumerate(workflow.steps, start=1):
+        try:
+            step_result = _run_step(number, step, current_input)
+        except (CsvInputError, CsvCleaningError, CsvOutputError) as error:
+            step_results.append(
+                WorkflowStepResult(
+                    number=number,
+                    operation=_operation_name(step),
+                    input_path=str(current_input),
+                    status="failed",
+                    error=str(error),
+                )
+            )
+            run_status = "failed"
+            break
+
+        step_results.append(step_result)
+        if step_result.status == "failed":
+            run_status = "failed"
+            break
+        if step_result.output_path is not None:
+            current_input = Path(step_result.output_path)
+
+    report = WorkflowRunReport(
+        workflow_name=workflow.name,
+        definition_path=str(workflow.definition_path),
+        input_path=str(workflow.input_path),
+        report_path=str(destination),
+        status=run_status,
+        started_at=started_at,
+        completed_at=_current_timestamp(),
+        steps=tuple(step_results),
+    )
+    write_workflow_report(destination, report)
+    return report
+
+
+def _run_step(
+    number: int,
+    step: WorkflowStep,
+    input_path: Path,
+) -> WorkflowStepResult:
+    if isinstance(step, ProfileStep):
+        result = profile_csv(input_path).to_dict()
+        return _successful_step(number, "profile", input_path, result)
+    if isinstance(step, AnalyzeStep):
+        result = analyze_csv(input_path).to_dict()
+        return _successful_step(number, "analyze", input_path, result)
+    if isinstance(step, ValidateStep):
+        report = validate_csv(
+            input_path,
+            required_columns=step.required_columns,
+            unique_columns=step.unique_columns,
+        )
+        is_valid = report.is_valid
+        error = None if is_valid else f"Validation found {len(report.issues)} issue(s)."
+        return WorkflowStepResult(
+            number=number,
+            operation="validate",
+            input_path=str(input_path),
+            status="success" if is_valid else "failed",
+            result=report.to_dict(),
+            error=error,
+        )
+    if isinstance(step, CleanStep):
+        summary = clean_csv(
+            input_path,
+            step.output_path,
+            CleaningOptions(
+                trim_whitespace=step.trim_whitespace,
+                drop_empty_rows=step.drop_empty_rows,
+                drop_duplicate_rows=step.drop_duplicate_rows,
+                selected_columns=step.selected_columns,
+            ),
+        )
+        return WorkflowStepResult(
+            number=number,
+            operation="clean",
+            input_path=str(input_path),
+            status="success",
+            output_path=summary.output_path,
+            result=summary.to_dict(),
+        )
+    raise TypeError(f"Unsupported workflow step: {type(step).__name__}")
+
+
+def _successful_step(
+    number: int,
+    operation: str,
+    input_path: Path,
+    result: dict[str, object],
+) -> WorkflowStepResult:
+    return WorkflowStepResult(
+        number=number,
+        operation=operation,
+        input_path=str(input_path),
+        status="success",
+        result=result,
+    )
+
+
+def _operation_name(step: WorkflowStep) -> str:
+    if isinstance(step, ProfileStep):
+        return "profile"
+    if isinstance(step, AnalyzeStep):
+        return "analyze"
+    if isinstance(step, ValidateStep):
+        return "validate"
+    if isinstance(step, CleanStep):
+        return "clean"
+    raise TypeError(f"Unsupported workflow step: {type(step).__name__}")
+
+
+def _check_report_destination(
+    workflow: WorkflowDefinition,
+    destination: Path,
+) -> None:
+    if not destination.parent.is_dir():
+        raise WorkflowReportError(
+            f"Workflow report directory does not exist: '{destination.parent}'."
+        )
+    if destination.exists():
+        raise WorkflowReportError(
+            f"Workflow report path already exists: '{destination}'."
+        )
+
+    protected_paths = {
+        workflow.definition_path,
+        workflow.input_path,
+        *(step.output_path for step in workflow.steps if isinstance(step, CleanStep)),
+    }
+    if destination in protected_paths:
+        raise WorkflowReportError(
+            "Workflow report path must not match the workflow, input, or a clean output path."
+        )
+
+
+def _current_timestamp() -> str:
+    return datetime.now(timezone.utc).isoformat()

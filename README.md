@@ -25,7 +25,7 @@ read-only by default; derived data and reports will be written separately.
 
 ## Implemented
 
-Steps 1 through 5 are in place. The `profile` command reads a CSV as UTF-8 (also
+Steps 1 through 6 are in place. The `profile` command reads a CSV as UTF-8 (also
 accepting a UTF-8 BOM), checks its header and row widths, and displays:
 
 - Row and column counts.
@@ -60,6 +60,18 @@ The report includes both component scores and their counts. Files with no data
 rows have no quality score. This is a simple, transparent indicator, not a
 substitute for domain-specific validation rules.
 
+The `run` command executes a JSON workflow containing ordered `profile`,
+`validate`, `clean`, and `analyze` steps. A clean step writes to a separate CSV;
+following steps use that cleaned output. A validation failure or processing
+error marks the workflow failed, stops later steps, and is recorded in the JSON
+execution report. The report includes each attempted step, its result or
+failure, timestamps, and overall status. Reports are written even for failed
+runs, and existing report files are never overwritten.
+
+Workflow input and output paths are resolved relative to the workflow JSON
+file unless absolute paths are supplied. Workflow definitions reject unknown
+fields and invalid step options rather than silently ignoring them.
+
 ## Project layout
 
 ```text
@@ -70,10 +82,10 @@ substitute for domain-specific validation rules.
 ├── src/
 │   └── csv_analyzer/
 │       ├── application/       # Use-case orchestration
-│       ├── domain/            # Core data structures and profiling rules
-│       ├── infrastructure/    # CSV file input
+│       ├── domain/            # Core data structures and analysis rules
+│       ├── infrastructure/    # CSV files and workflow definitions
 │       ├── presentation/      # CLI commands and output
-│       └── reporting/         # Reserved for report generation
+│       └── reporting/         # Workflow execution reports
 └── tests/
     ├── integration/
     └── unit/
@@ -108,6 +120,7 @@ csv-analyzer profile .\data\example.csv
 csv-analyzer profile .\data\example.csv --json
 csv-analyzer analyze .\data\example.csv
 csv-analyzer analyze .\data\example.csv --json
+csv-analyzer run .\examples\customer_workflow.json --report .\reports\customer_run.json
 csv-analyzer validate .\data\example.csv
 csv-analyzer validate .\data\example.csv --required-column id --unique-column id
 csv-analyzer validate .\data\example.csv --json
@@ -116,7 +129,9 @@ csv-analyzer clean .\data\example.csv --output .\data\selected.csv --select-colu
 ```
 
 Use `--json` with `profile`, `analyze`, `validate`, or `clean` to write the
-corresponding result to standard output as JSON.
+corresponding result to standard output as JSON. `run` writes its execution
+report to the path provided by `--report`; the report's parent folder must
+already exist.
 
 Try the included examples from the project root:
 
@@ -133,3 +148,15 @@ intentionally invalid; validation returns exit code `1` and reports missing
 values and duplicates. Cleaning it should create a file matching
 `customers.csv` in your Windows temporary folder. Tests also exercise these
 sample inputs with the CLI.
+
+Try the included workflow from the project root:
+
+```powershell
+New-Item -ItemType Directory -Force .\data\output, .\reports | Out-Null
+csv-analyzer run .\examples\customer_workflow.json --report .\reports\customer_run.json
+```
+
+The workflow cleans the messy sample, validates the cleaned CSV, then analyzes
+it. The CSV and JSON report are separate generated outputs. Choose a new report
+path for each run and update the workflow's clean `output` path before rerunning;
+existing CSVs and reports are protected from overwriting.
