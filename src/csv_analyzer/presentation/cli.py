@@ -16,6 +16,7 @@ from csv_analyzer.application.authentication import (
     setup_initial_maintainer,
 )
 from csv_analyzer.application.clean_csv import clean_csv
+from csv_analyzer.application.generate_report import generate_report
 from csv_analyzer.application.profile_csv import profile_csv
 from csv_analyzer.application.run_workflow import run_workflow
 from csv_analyzer.application.validate_csv import validate_csv
@@ -39,6 +40,7 @@ from csv_analyzer.infrastructure.security_repository import (
 from csv_analyzer.infrastructure.csv_writer import CsvOutputError
 from csv_analyzer.infrastructure.workflow_reader import WorkflowDefinitionError
 from csv_analyzer.reporting.workflow_report import WorkflowReportError
+from csv_analyzer.reporting.dataset_report import DatasetReportError
 
 
 class JsonOutputError(Exception):
@@ -48,7 +50,7 @@ class JsonOutputError(Exception):
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="csv-analyzer",
-        description="Inspect and profile a CSV file.",
+        description="Inspect, validate, clean, analyze, and report on CSV data.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser(
@@ -179,6 +181,45 @@ def _build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="Path for a new JSON execution report; existing files are not overwritten.",
     )
+    workflow_command.add_argument(
+        "--detailed-report-dir",
+        type=Path,
+        help="Also generate a full HTML/Markdown/JSON/CSV report bundle.",
+    )
+    dataset_report_command = commands.add_parser(
+        "report",
+        help="Generate a detailed HTML, Markdown, JSON, and CSV report bundle.",
+    )
+    dataset_report_command.add_argument(
+        "csv_path",
+        type=Path,
+        help="CSV file to analyze and report.",
+    )
+    dataset_report_command.add_argument(
+        "--output-dir",
+        required=True,
+        type=Path,
+        help="New directory for report files; existing directories are not overwritten.",
+    )
+    dataset_report_command.add_argument(
+        "--required-column",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Require a CSV column; may be supplied more than once.",
+    )
+    dataset_report_command.add_argument(
+        "--unique-column",
+        action="append",
+        default=[],
+        metavar="NAME",
+        help="Require non-empty values in a column to be unique; repeatable.",
+    )
+    dataset_report_command.add_argument(
+        "--workflow-report",
+        type=Path,
+        help="Include an existing JSON workflow execution report.",
+    )
     return parser
 
 
@@ -239,15 +280,35 @@ def main(argv: Sequence[str] | None = None) -> int:
                 return _add_user_command(arguments, session, security)
             if arguments.command == "history":
                 return _history_command(arguments, session, security)
+            if arguments.command == "report":
+                report = generate_report(
+                    arguments.csv_path,
+                    arguments.output_dir,
+                    session,
+                    security,
+                    required_columns=tuple(arguments.required_column),
+                    unique_columns=tuple(arguments.unique_column),
+                    workflow_report_path=arguments.workflow_report,
+                )
+                print("Detailed report generated.")
+                print(f"Execution ID: {report['execution']['execution_id']}")
+                print(f"HTML report: {arguments.output_dir.resolve() / 'report.html'}")
+                return 0
             if arguments.command == "run":
                 report = run_workflow(
                     arguments.workflow_path,
                     arguments.report,
                     session,
                     security,
+                    detailed_report_directory=arguments.detailed_report_dir,
                 )
                 print(f"Workflow '{report.workflow_name}' {report.status}.")
                 print(f"Execution report: {report.report_path}")
+                if report.detailed_report_path is not None:
+                    print(
+                        f"Detailed report: "
+                        f"{Path(report.detailed_report_path) / 'report.html'}"
+                    )
                 return 0 if report.status == "success" else 1
             if arguments.command == "profile":
                 profile = profile_csv(arguments.csv_path, session, security)
@@ -311,6 +372,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             WorkflowReportError,
             SecurityStoreError,
             JsonOutputError,
+            DatasetReportError,
         ) as error:
             print(f"Error: {error}", file=sys.stderr)
             return 2

@@ -1,0 +1,135 @@
+import json
+import math
+
+from csv_analyzer.reporting.dataset_report import generate_dataset_report
+
+
+def test_report_includes_statistics_outliers_and_all_validation_rules(tmp_path) -> None:
+    source = tmp_path / "input.csv"
+    source.write_text(
+        "amount,category\n1,A\n2,A\n3,B\n100,B\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "report"
+
+    report = generate_dataset_report(
+        source,
+        output,
+        required_columns=("id",),
+        unique_columns=("category",),
+    )
+
+    amount = report["columns"][0]
+    assert amount["mean"] == 26.5
+    assert amount["median"] == 2.5
+    assert [item["row_number"] for item in amount["outliers"]] == [4]
+    rule_statuses = {
+        (rule["rule_code"], rule["column"]): rule["status"]
+        for rule in report["validation"]["executed_rules"]
+    }
+    assert rule_statuses[("missing_values", "amount")] == "passed"
+    assert rule_statuses[("missing_required_column", "id")] == "failed"
+    assert rule_statuses[("duplicate_values", "category")] == "failed"
+    assert (output / "outliers.csv").is_file()
+    assert (output / "frequencies.csv").is_file()
+    assert (output / "validation_findings.csv").is_file()
+    assert (output / "charts" / "column-001.svg").is_file()
+    assert (output / "charts" / "column-002.svg").is_file()
+    assert (output / "rows.csv").read_text(encoding="utf-8").splitlines()[0] == (
+        "data_row_number,amount,category"
+    )
+
+
+def test_global_header_failure_does_not_mark_data_records_failed(tmp_path) -> None:
+    source = tmp_path / "input.csv"
+    source.write_text("name\nAri\nBea\n", encoding="utf-8")
+
+    report = generate_dataset_report(
+        source,
+        tmp_path / "report",
+        required_columns=("id",),
+    )
+
+    assert report["validation"]["is_valid"] is False
+    assert report["validation"]["global_failure_count"] == 1
+    assert report["validation"]["passed_record_count"] == 2
+    assert report["validation"]["failed_record_count"] == 0
+    assert report["quality"]["validity"] == 100
+    header_rule = next(
+        rule
+        for rule in report["validation"]["executed_rules"]
+        if rule["rule_code"] == "missing_required_column"
+    )
+    assert header_rule["issue_percentage_of_rows"] is None
+
+
+def test_report_handles_dates_mixed_values_and_html_escaping(tmp_path) -> None:
+    source = tmp_path / "input.csv"
+    source.write_text(
+        "date,mixed,note\n"
+        "2024-01-01,10,<script>alert(1)</script>\n"
+        "2024-01-03,unknown,safe\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "report"
+
+    report = generate_dataset_report(source, output)
+
+    assert report["columns"][0]["inferred_type"] == "date"
+    assert report["columns"][0]["date_span_days"] == 2
+    assert report["columns"][1]["inferred_type"] == "mixed"
+    assert report["columns"][1]["numeric_value_count"] == 1
+    html = (output / "report.html").read_text(encoding="utf-8")
+    assert "<script>alert(1)</script>" not in html
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html
+
+
+def test_report_keeps_extreme_finite_statistics_strict_json_safe(tmp_path) -> None:
+    source = tmp_path / "extreme.csv"
+    source.write_text("value\n-1.7e308\n1.7e308\n", encoding="utf-8")
+    output = tmp_path / "report"
+
+    report = generate_dataset_report(source, output)
+    column = report["columns"][0]
+    serialized = (output / "report.json").read_text(encoding="utf-8")
+
+    assert column["median"] == 0
+    assert column["histogram"]
+    assert all(
+        math.isfinite(bound)
+        for item in column["histogram"]
+        for bound in (item["lower"], item["upper"])
+    )
+    assert json.loads(serialized)["columns"][0]["mean"] == 0
+
+
+def test_integer_statistics_preserve_values_beyond_float_precision(tmp_path) -> None:
+    source = tmp_path / "large-integers.csv"
+    source.write_text("value\n9007199254740993\n9007199254740994\n", encoding="utf-8")
+
+    report = generate_dataset_report(source, tmp_path / "report")
+
+    assert report["columns"][0]["inferred_type"] == "integer"
+    assert report["columns"][0]["minimum"] == 9007199254740993
+    assert report["columns"][0]["maximum"] == 9007199254740994
+
+
+def test_report_calculates_correlations_and_marks_constant_pairs_undefined(
+    tmp_path,
+) -> None:
+    source = tmp_path / "correlations.csv"
+    source.write_text(
+        "x,y,constant\n1,2,5\n2,4,5\n3,6,5\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "report"
+
+    report = generate_dataset_report(source, output)
+
+    correlations = {
+        (item["left_column"], item["right_column"]): item
+        for item in report["analysis"]["correlations"]
+    }
+    assert correlations[("x", "y")]["pearson_r"] == 1
+    assert correlations[("x", "constant")]["status"] == "undefined"
+    assert (output / "correlations.csv").is_file()

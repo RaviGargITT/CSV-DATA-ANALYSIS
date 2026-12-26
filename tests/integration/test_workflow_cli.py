@@ -173,3 +173,89 @@ def test_run_command_records_input_errors_as_failed_steps(capsys, tmp_path) -> N
     assert report["steps"][0]["status"] == "failed"
     assert report["steps"][0]["result"] is None
     assert "Could not read CSV" in report["steps"][0]["error"]
+
+
+def test_run_command_generates_detailed_report_for_cleaned_dataset(
+    capsys,
+    tmp_path,
+) -> None:
+    source = tmp_path / "input.csv"
+    cleaned = tmp_path / "cleaned.csv"
+    workflow_path = tmp_path / "workflow.json"
+    execution_path = tmp_path / "execution.json"
+    detailed_report_directory = tmp_path / "detailed"
+    source.write_text("id,name\n1,Ari\n,\n2,Bea\n", encoding="utf-8")
+    _write_workflow(
+        workflow_path,
+        source,
+        [
+            {"type": "clean", "output": str(cleaned), "drop_empty_rows": True},
+            {
+                "type": "validate",
+                "required_columns": ["id"],
+                "unique_columns": ["id"],
+            },
+            {"type": "analyze"},
+        ],
+    )
+
+    exit_code = main(
+        [
+            "run",
+            str(workflow_path),
+            "--report",
+            str(execution_path),
+            "--detailed-report-dir",
+            str(detailed_report_directory),
+        ]
+    )
+
+    output = capsys.readouterr().out
+    execution = json.loads(execution_path.read_text(encoding="utf-8"))
+    detailed = json.loads(
+        (detailed_report_directory / "report.json").read_text(encoding="utf-8")
+    )
+    assert exit_code == 0
+    assert "Detailed report:" in output
+    assert detailed["execution"]["execution_id"] == execution["execution_id"]
+    assert detailed["overview"]["row_count"] == 2
+    assert detailed["validation"]["passed_record_count"] == 2
+    assert detailed["validation"]["failed_record_count"] == 0
+    assert all(step["elapsed_seconds"] >= 0 for step in execution["steps"])
+    assert detailed["transformations"]["before_after"]["before"]["row_count"] == 3
+    assert detailed["transformations"]["before_after"]["after"]["row_count"] == 2
+
+
+def test_run_refuses_existing_detailed_report_directory_before_processing(
+    capsys,
+    tmp_path,
+) -> None:
+    source = tmp_path / "input.csv"
+    cleaned = tmp_path / "cleaned.csv"
+    workflow_path = tmp_path / "workflow.json"
+    execution_path = tmp_path / "execution.json"
+    detailed_report_directory = tmp_path / "existing-details"
+    detailed_report_directory.mkdir()
+    source.write_text("id\n1\n", encoding="utf-8")
+    _write_workflow(
+        workflow_path,
+        source,
+        [{"type": "clean", "output": str(cleaned), "trim_whitespace": True}],
+    )
+
+    exit_code = main(
+        [
+            "run",
+            str(workflow_path),
+            "--report",
+            str(execution_path),
+            "--detailed-report-dir",
+            str(detailed_report_directory),
+        ]
+    )
+
+    result = capsys.readouterr()
+    assert exit_code == 2
+    assert "Detailed report directory already exists" in result.err
+    assert not cleaned.exists()
+    assert not execution_path.exists()

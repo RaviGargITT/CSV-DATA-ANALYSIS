@@ -22,10 +22,12 @@ read-only by default; derived data and reports will be written separately.
    in application logic and record protected actions.
 8. **Harden and document the application** — test end-to-end behavior and
    describe usage and limitations.
+9. **Generate detailed dataset reports** — export navigable HTML and complete
+   Markdown, JSON, CSV, processing, and audit details.
 
 ## Implemented
 
-Steps 1 through 8 are in place. The `profile` command reads a CSV as UTF-8 (also
+Steps 1 through 9 are in place. The `profile` command reads a CSV as UTF-8 (also
 accepting a UTF-8 BOM), checks its header and row widths, and displays:
 
 - Row and column counts.
@@ -72,6 +74,39 @@ execution report. The report includes each attempted step, its result or
 failure, timestamps, and overall status. Reports are written even for failed
 runs, and existing report files are never overwritten.
 
+The `report` command analyzes one dataset and writes a new report directory
+containing a navigable `report.html`, `summary.md`, strict-JSON `report.json`,
+and complete CSV exports for columns, frequencies, outliers, validation rule
+outcomes and findings, correlations, workflow operations, value differences,
+audit history, and the analyzed row snapshot. Numeric columns include population standard
+deviation, interpolated percentiles, histograms, and IQR outlier row references.
+Date columns report their range; mixed columns are marked and do not receive
+misleading numeric summaries. Numeric column pairs include Pearson correlation
+when defined. The HTML shows a bounded number of validation findings; CSV and
+JSON exports retain the complete details.
+
+The report quality metric is the equal-weight average of completeness,
+record-level validity, and exact-row uniqueness. Its formula and the
+implemented checks are included in each report. Global header failures are
+shown separately and do not incorrectly mark every data row as failed.
+Workflow reports can include processing step durations, validation, cleaning
+summaries, a before/after quality snapshot, value-level row differences, actor
+metadata, and available audit history. Unmatched rows are labeled
+`removed_or_modified` or `added_or_modified`: without a stable key, the report
+does not guess which kind of change occurred. Grouped summaries are not
+available in the current pipeline.
+
+Generate a report independently, or request a detailed bundle with a workflow:
+
+```powershell
+csv-analyzer report .\examples\customers_messy.csv --output-dir .\reports\customer_analysis --required-column customer_id --unique-column customer_id
+csv-analyzer run .\examples\customer_workflow.json --report .\reports\customer_run.json --detailed-report-dir .\reports\customer_details
+```
+
+The parent directory must already exist, and output directories must be new.
+`report` also accepts `--workflow-report` to associate an existing workflow
+execution JSON with a dataset snapshot.
+
 Workflow input and output paths are resolved relative to the workflow JSON
 file unless absolute paths are supplied. Workflow definitions reject unknown
 fields and invalid step options rather than silently ignoring them.
@@ -86,6 +121,7 @@ Maintainer can create additional accounts.
 | Capability | Operator | Maintainer | Reviewer |
 | --- | --- | --- | --- |
 | Profile, analyze, validate | Yes | Yes | Yes |
+| Generate detailed reports | Yes | Yes | Yes |
 | Clean data and run workflows | Yes | Yes | No |
 | Add user accounts | No | Yes | No |
 | View own audit history | Yes | Yes | Yes |
@@ -97,7 +133,7 @@ the application provides no way to edit or delete those events. Audit details
 avoid CSV cell contents. The SQLite database should still be protected as a
 local file by the operating system.
 
-Step 8 adds end-to-end regression tests and documents current behavior and
+Step 9 adds end-to-end regression tests and documents current behavior and
 limitations. Run all tests with `python -m pytest`.
 
 ## Project layout
@@ -113,7 +149,7 @@ limitations. Run all tests with `python -m pytest`.
 │       ├── domain/            # Core data structures and analysis rules
 │       ├── infrastructure/    # CSV, workflow, account and audit storage
 │       ├── presentation/      # CLI commands and output
-│       └── reporting/         # Workflow execution reports
+│       └── reporting/         # Workflow and detailed dataset reports
 └── tests/
     ├── integration/
     └── unit/
@@ -195,9 +231,11 @@ the account database in a project-specific location, set
 - Validation currently checks missing cells, duplicate rows, required
   headers, and selected-column uniqueness. Type, range, pattern, and
   allowed-value rules are not yet implemented.
-- The quality score currently uses completeness and exact-row uniqueness only;
-  validity metrics, configurable weights, and before/after comparisons remain
-  future work.
+- The `analyze` command's quality score uses completeness and exact-row
+  uniqueness. The detailed-report score additionally uses the findings of the
+  validation rules that ran. These are project indicators, not universal data
+  quality standards; configurable weights and domain-specific rules are not
+  implemented.
 - Workflows support the existing processing steps and stop on the first
   failure. Versioning, publication, configurable continue-on-error behavior,
   and workflow management commands are not implemented.
@@ -208,6 +246,9 @@ the account database in a project-specific location, set
   operating-system account permissions; audit-table protections are enforced
   by the application and SQLite triggers, not by a separate tamper-proof
   service.
+- Detailed reports also load the complete CSV into memory. Grouped summaries,
+  configurable correlation thresholds, and stable-key record matching are not
+  implemented.
 
 Try the included examples from the project root:
 

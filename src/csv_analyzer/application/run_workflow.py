@@ -1,5 +1,8 @@
 from datetime import datetime, timezone
+from dataclasses import replace
 from pathlib import Path
+from time import perf_counter
+from uuid import uuid4
 
 from csv_analyzer.application.access_control import record_action, require_permission
 from csv_analyzer.application.analyze_csv import analyze_csv
@@ -7,6 +10,7 @@ from csv_analyzer.application.clean_csv import clean_csv
 from csv_analyzer.application.profile_csv import profile_csv
 from csv_analyzer.application.validate_csv import validate_csv
 from csv_analyzer.domain.cleaning import CleaningOptions, CsvCleaningError
+from csv_analyzer.application.generate_report import generate_report as create_detailed_report
 from csv_analyzer.domain.access_control import (
     AuthorizationError,
     ProtectedAction,
@@ -40,12 +44,22 @@ def run_workflow(
     report_path: str | Path,
     session: UserSession,
     security: SecurityRepository,
+    detailed_report_directory: str | Path | None = None,
 ) -> WorkflowRunReport:
     principal = require_permission(security, session, ProtectedAction.RUN_WORKFLOW)
     try:
         workflow = read_workflow(definition_path)
         destination = Path(report_path).resolve()
-        _check_report_destination(workflow, destination)
+        detailed_destination = (
+            Path(detailed_report_directory).resolve()
+            if detailed_report_directory is not None
+            else None
+        )
+        _check_report_destination(
+            workflow,
+            destination,
+            detailed_destination,
+        )
     except (WorkflowDefinitionError, WorkflowReportError) as error:
         record_action(
             security,
@@ -57,11 +71,13 @@ def run_workflow(
         raise
 
     started_at = _current_timestamp()
+    execution_id = str(uuid4())
     step_results: list[WorkflowStepResult] = []
     current_input = workflow.input_path
     run_status = "success"
 
     for number, step in enumerate(workflow.steps, start=1):
+        step_started = perf_counter()
         try:
             step_result = _run_step(
                 number,
@@ -83,12 +99,15 @@ def run_workflow(
                     input_path=str(current_input),
                     status="failed",
                     error=str(error),
+                    elapsed_seconds=perf_counter() - step_started,
                 )
             )
             run_status = "failed"
             break
 
-        step_results.append(step_result)
+        step_results.append(
+            replace(step_result, elapsed_seconds=perf_counter() - step_started)
+        )
         if step_result.status == "failed":
             run_status = "failed"
             break
@@ -96,6 +115,7 @@ def run_workflow(
             current_input = Path(step_result.output_path)
 
     report = WorkflowRunReport(
+        execution_id=execution_id,
         workflow_name=workflow.name,
         definition_path=str(workflow.definition_path),
         input_path=str(workflow.input_path),
@@ -103,6 +123,13 @@ def run_workflow(
         status=run_status,
         started_at=started_at,
         completed_at=_current_timestamp(),
+        actor_username=principal.username,
+        actor_role=principal.role.value,
+        detailed_report_path=(
+            str(Path(detailed_report_directory).resolve())
+            if detailed_report_directory is not None
+            else None
+        ),
         steps=tuple(step_results),
     )
     try:
@@ -121,8 +148,20 @@ def run_workflow(
         principal,
         ProtectedAction.RUN_WORKFLOW,
         "success" if run_status == "success" else "failed",
-        {"status": run_status, "step_count": len(step_results)},
+        {
+            "execution_id": execution_id,
+            "status": run_status,
+            "step_count": len(step_results),
+        },
     )
+    if detailed_report_directory is not None:
+        create_detailed_report(
+            current_input,
+            detailed_report_directory,
+            session,
+            security,
+            workflow_report_path=destination,
+        )
     return report
 
 
@@ -149,12 +188,15 @@ def _run_step(
         )
         is_valid = report.is_valid
         error = None if is_valid else f"Validation found {len(report.issues)} issue(s)."
+        result = report.to_dict(include_findings=True)
+        result["required_columns"] = list(step.required_columns)
+        result["unique_columns"] = list(step.unique_columns)
         return WorkflowStepResult(
             number=number,
             operation="validate",
             input_path=str(input_path),
             status="success" if is_valid else "failed",
-            result=report.to_dict(),
+            result=result,
             error=error,
         )
     if isinstance(step, CleanStep):
@@ -211,6 +253,7 @@ def _operation_name(step: WorkflowStep) -> str:
 def _check_report_destination(
     workflow: WorkflowDefinition,
     destination: Path,
+    detailed_destination: Path | None = None,
 ) -> None:
     if not destination.parent.is_dir():
         raise WorkflowReportError(
@@ -229,6 +272,22 @@ def _check_report_destination(
     if destination in protected_paths:
         raise WorkflowReportError(
             "Workflow report path must not match the workflow, input, or a clean output path."
+        )
+    if detailed_destination is None:
+        return
+    if detailed_destination.exists():
+        raise WorkflowReportError(
+            f"Detailed report directory already exists: '{detailed_destination}'."
+        )
+    if not detailed_destination.parent.is_dir():
+        raise WorkflowReportError(
+            "Detailed report parent directory does not exist: "
+            f"'{detailed_destination.parent}'."
+        )
+    if detailed_destination in {*protected_paths, destination}:
+        raise WorkflowReportError(
+            "Detailed report directory must not match the workflow, input, "
+            "execution report, or a clean output path."
         )
 
 

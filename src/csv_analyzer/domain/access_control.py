@@ -14,6 +14,7 @@ class ProtectedAction(str, Enum):
     VALIDATE = "validate"
     CLEAN = "clean"
     RUN_WORKFLOW = "run_workflow"
+    GENERATE_REPORT = "generate_report"
     ADD_USER = "add_user"
     VIEW_OWN_HISTORY = "view_own_history"
     VIEW_ALL_HISTORY = "view_all_history"
@@ -44,6 +45,7 @@ _PERMISSIONS = {
             ProtectedAction.PROFILE,
             ProtectedAction.ANALYZE,
             ProtectedAction.VALIDATE,
+            ProtectedAction.GENERATE_REPORT,
             ProtectedAction.CLEAN,
             ProtectedAction.RUN_WORKFLOW,
             ProtectedAction.VIEW_OWN_HISTORY,
@@ -55,6 +57,7 @@ _PERMISSIONS = {
             ProtectedAction.PROFILE,
             ProtectedAction.ANALYZE,
             ProtectedAction.VALIDATE,
+            ProtectedAction.GENERATE_REPORT,
             ProtectedAction.VIEW_OWN_HISTORY,
         }
     ),

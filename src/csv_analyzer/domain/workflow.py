@@ -47,10 +47,12 @@ class WorkflowStepResult:
     result: dict[str, object] | None = None
     output_path: str | None = None
     error: str | None = None
+    elapsed_seconds: float = 0.0
 
 
 @dataclass(frozen=True)
 class WorkflowRunReport:
+    execution_id: str
     workflow_name: str
     definition_path: str
     input_path: str
@@ -58,6 +60,9 @@ class WorkflowRunReport:
     status: str
     started_at: str
     completed_at: str
+    actor_username: str
+    actor_role: str
+    detailed_report_path: str | None
     steps: tuple[WorkflowStepResult, ...]
 
     def to_dict(self) -> dict[str, object]:
