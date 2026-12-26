@@ -135,6 +135,8 @@ def list_history(
     include_all: bool,
     limit: int = 100,
 ) -> tuple[AuditEvent, ...]:
+    if not 1 <= limit <= 500:
+        raise ValueError("Audit history limit must be between 1 and 500.")
     action = (
         ProtectedAction.VIEW_ALL_HISTORY
         if include_all

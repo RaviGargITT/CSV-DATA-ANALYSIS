@@ -1,3 +1,4 @@
+import math
 from dataclasses import asdict, dataclass
 from statistics import mean
 from typing import Iterable
@@ -78,11 +79,18 @@ def _infer_type(values: tuple[str, ...]) -> tuple[str, tuple[float | int, ...]]:
     except ValueError:
         integer_values = ()
     else:
-        return "integer", integer_values
+        try:
+            if all(math.isfinite(float(value)) for value in integer_values):
+                return "integer", integer_values
+        except OverflowError:
+            return "text", ()
+        return "text", ()
 
     try:
         numeric_values = tuple(float(value) for value in values)
     except ValueError:
+        return "text", ()
+    if not all(math.isfinite(value) for value in numeric_values):
         return "text", ()
 
     return "number", numeric_values

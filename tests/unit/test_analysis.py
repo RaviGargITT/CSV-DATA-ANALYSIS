@@ -48,3 +48,16 @@ def test_quality_score_is_not_applicable_without_data_rows() -> None:
     assert report.quality.completeness_score is None
     assert report.quality.row_uniqueness_score is None
     assert "No data rows" in report.quality.explanation
+
+
+def test_analysis_reports_when_float_total_exceeds_finite_range() -> None:
+    report = analyze_table(
+        ("measurement",),
+        (("1.7e308",), ("1.7e308",)),
+    )
+
+    assert report.columns[0].inferred_type == "number"
+    assert report.columns[0].minimum == 1.7e308
+    assert report.columns[0].maximum == 1.7e308
+    assert report.columns[0].total is None
+    assert report.columns[0].total_note is not None

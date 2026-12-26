@@ -246,6 +246,8 @@ class SecurityRepository:
         username: str | None = None,
         limit: int = 100,
     ) -> tuple[AuditEvent, ...]:
+        if not 1 <= limit <= 500:
+            raise ValueError("Audit history limit must be between 1 and 500.")
         with self._connection() as connection:
             if username is None:
                 rows = connection.execute(
@@ -297,7 +299,7 @@ class SecurityRepository:
                 role,
                 action,
                 outcome,
-                json.dumps(details, ensure_ascii=False),
+                json.dumps(details, ensure_ascii=False, allow_nan=False),
             ),
         )
 

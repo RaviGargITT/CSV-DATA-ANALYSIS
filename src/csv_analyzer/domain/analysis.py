@@ -1,5 +1,6 @@
 from collections import Counter
 from dataclasses import asdict, dataclass
+from math import fsum
 from statistics import mean
 
 from csv_analyzer.domain.profile import ColumnProfile, CsvProfile, profile_rows
@@ -21,6 +22,7 @@ class ColumnAnalysis:
     minimum: float | int | None = None
     maximum: float | int | None = None
     total: float | int | None = None
+    total_note: str | None = None
     mean: float | None = None
     top_values: tuple[ValueFrequency, ...] = ()
 
@@ -78,6 +80,17 @@ def _analyze_column(
             int(value) if profile.inferred_type == "integer" else float(value)
             for value in present_values
         )
+        total_note = None
+        if profile.inferred_type == "integer":
+            total = sum(numeric_values)
+        else:
+            try:
+                total = fsum(numeric_values)
+            except OverflowError:
+                total = None
+                total_note = (
+                    "The total exceeds the finite floating-point range."
+                )
         return ColumnAnalysis(
             name=profile.name,
             inferred_type=profile.inferred_type,
@@ -86,7 +99,8 @@ def _analyze_column(
             distinct_count=profile.distinct_count,
             minimum=min(numeric_values) if numeric_values else None,
             maximum=max(numeric_values) if numeric_values else None,
-            total=sum(numeric_values) if numeric_values else None,
+            total=total if numeric_values else None,
+            total_note=total_note,
             mean=mean(numeric_values) if numeric_values else None,
         )
 

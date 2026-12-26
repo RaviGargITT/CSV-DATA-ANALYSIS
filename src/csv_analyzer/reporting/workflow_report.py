@@ -14,7 +14,13 @@ def write_workflow_report(path: str | Path, report: WorkflowRunReport) -> None:
     try:
         with destination.open("x", encoding="utf-8", newline="") as file:
             report_created = True
-            json.dump(report.to_dict(), file, indent=2, ensure_ascii=False)
+            json.dump(
+                report.to_dict(),
+                file,
+                indent=2,
+                ensure_ascii=False,
+                allow_nan=False,
+            )
             file.write("\n")
     except (OSError, TypeError, ValueError) as error:
         if report_created:

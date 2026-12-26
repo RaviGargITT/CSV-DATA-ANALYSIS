@@ -25,7 +25,7 @@ read-only by default; derived data and reports will be written separately.
 
 ## Implemented
 
-Steps 1 through 7 are in place. The `profile` command reads a CSV as UTF-8 (also
+Steps 1 through 8 are in place. The `profile` command reads a CSV as UTF-8 (also
 accepting a UTF-8 BOM), checks its header and row widths, and displays:
 
 - Row and column counts.
@@ -34,8 +34,9 @@ accepting a UTF-8 BOM), checks its header and row widths, and displays:
 - Number of duplicate rows.
 
 Type inference is intentionally conservative: it recognizes booleans,
-integers, and numbers; other non-empty values are reported as text. It does
-not modify the source file.
+integers, and finite numbers; other non-empty values, including NaN/infinity
+tokens and integers outside the finite floating-point range, are reported as
+text. Profiling does not modify the source file.
 
 The `validate` command checks for blank values in any column and duplicate
 rows. Optional `--required-column` checks that columns exist in the header;
@@ -59,6 +60,9 @@ all data cells) and row uniqueness (rows minus repeated rows, divided by rows).
 The report includes both component scores and their counts. Files with no data
 rows have no quality score. This is a simple, transparent indicator, not a
 substitute for domain-specific validation rules.
+If a floating-point total exceeds the representable range, the report leaves
+the total unavailable and explains why. JSON output rejects non-standard
+`NaN`/infinity values.
 
 The `run` command executes a JSON workflow containing ordered `profile`,
 `validate`, `clean`, and `analyze` steps. A clean step writes to a separate CSV;
@@ -93,6 +97,9 @@ the application provides no way to edit or delete those events. Audit details
 avoid CSV cell contents. The SQLite database should still be protected as a
 local file by the operating system.
 
+Step 8 adds end-to-end regression tests and documents current behavior and
+limitations. Run all tests with `python -m pytest`.
+
 ## Project layout
 
 ```text
@@ -102,7 +109,7 @@ local file by the operating system.
 ├── examples/                  # Small CSVs for trying the CLI
 ├── src/
 │   └── csv_analyzer/
-│       ├── application/       # Use-case orchestration
+│       ├── application/       # Use cases, authentication and authorization
 │       ├── domain/            # Core data structures and analysis rules
 │       ├── infrastructure/    # CSV, workflow, account and audit storage
 │       ├── presentation/      # CLI commands and output
@@ -178,6 +185,29 @@ already exist.
 Exit code `3` indicates sign-in failure or insufficient permissions. To keep
 the account database in a project-specific location, set
 `$env:CSV_ANALYZER_DB` before running the CLI.
+
+## Current limitations
+
+- CSV files are read fully into memory. Streaming and chunk processing are not
+  implemented, so very large files may require substantial memory.
+- CSV input currently supports UTF-8 and UTF-8 with a BOM; other encodings are
+  not configurable.
+- Validation currently checks missing cells, duplicate rows, required
+  headers, and selected-column uniqueness. Type, range, pattern, and
+  allowed-value rules are not yet implemented.
+- The quality score currently uses completeness and exact-row uniqueness only;
+  validity metrics, configurable weights, and before/after comparisons remain
+  future work.
+- Workflows support the existing processing steps and stop on the first
+  failure. Versioning, publication, configurable continue-on-error behavior,
+  and workflow management commands are not implemented.
+- Maintainers can provision accounts, but password reset, account deactivation,
+  and role changes are not available. A role cannot be changed through the
+  application.
+- The local SQLite database is not encrypted. Protect the file with the
+  operating-system account permissions; audit-table protections are enforced
+  by the application and SQLite triggers, not by a separate tamper-proof
+  service.
 
 Try the included examples from the project root:
 

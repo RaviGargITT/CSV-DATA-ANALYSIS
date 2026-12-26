@@ -21,3 +21,14 @@ def test_profile_reports_column_statistics_and_duplicate_rows() -> None:
     assert profile.columns[1].mean == 70 / 3
     assert profile.columns[2].inferred_type == "boolean"
     assert profile.columns[3].missing_count == 2
+
+
+def test_profile_treats_non_finite_numeric_tokens_as_text() -> None:
+    profile = profile_rows(
+        ("measurement",),
+        (("NaN",), ("Infinity",), ("-inf",)),
+    )
+
+    assert profile.columns[0].inferred_type == "text"
+    assert profile.columns[0].minimum is None
+    assert profile.columns[0].maximum is None

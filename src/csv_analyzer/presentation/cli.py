@@ -41,6 +41,10 @@ from csv_analyzer.infrastructure.workflow_reader import WorkflowDefinitionError
 from csv_analyzer.reporting.workflow_report import WorkflowReportError
 
 
+class JsonOutputError(Exception):
+    """Raised when a command result cannot be represented as strict JSON."""
+
+
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="csv-analyzer",
@@ -248,14 +252,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             if arguments.command == "profile":
                 profile = profile_csv(arguments.csv_path, session, security)
                 if arguments.json:
-                    print(json.dumps(profile.to_dict(), indent=2))
+                    _print_json(profile.to_dict())
                 else:
                     _print_profile(profile)
                 return 0
             if arguments.command == "analyze":
                 analysis = analyze_csv(arguments.csv_path, session, security)
                 if arguments.json:
-                    print(json.dumps(analysis.to_dict(), indent=2))
+                    _print_json(analysis.to_dict())
                 else:
                     _print_analysis(analysis)
                 return 0
@@ -273,7 +277,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                     security,
                 )
                 if arguments.json:
-                    print(json.dumps(summary.to_dict(), indent=2))
+                    _print_json(summary.to_dict())
                 else:
                     _print_cleaning_summary(summary)
                 return 0
@@ -286,7 +290,7 @@ def main(argv: Sequence[str] | None = None) -> int:
                 unique_columns=tuple(arguments.unique_column),
             )
             if arguments.json:
-                print(json.dumps(report.to_dict(), indent=2))
+                _print_json(report.to_dict())
             else:
                 _print_validation_report(report)
             return 0 if report.is_valid else 1
@@ -306,6 +310,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             WorkflowDefinitionError,
             WorkflowReportError,
             SecurityStoreError,
+            JsonOutputError,
         ) as error:
             print(f"Error: {error}", file=sys.stderr)
             return 2
@@ -379,7 +384,7 @@ def _history_command(
         for event in events
     ]
     if arguments.json:
-        print(json.dumps(result, indent=2))
+        _print_json(result)
     else:
         if not result:
             print("No audit events found.")
@@ -389,6 +394,14 @@ def _history_command(
                 f"[{event['role'] or 'unknown'}] {event['action']}: {event['outcome']}"
             )
     return 0
+
+
+def _print_json(value: object) -> None:
+    try:
+        rendered = json.dumps(value, indent=2, allow_nan=False)
+    except (TypeError, ValueError) as error:
+        raise JsonOutputError(f"Could not encode command result as JSON: {error}") from error
+    print(rendered)
 
 
 def _print_profile(profile: CsvProfile) -> None:
@@ -438,11 +451,15 @@ def _print_analysis(analysis: AnalysisReport) -> None:
             f"(present: {column.present_count}, missing: {column.missing_count}, "
             f"distinct: {column.distinct_count})"
         )
-        if column.total is not None:
+        if column.minimum is not None:
             print(
                 f"  min: {column.minimum}, max: {column.maximum}, "
-                f"sum: {column.total}, mean: {column.mean:.6g}"
+                f"mean: {column.mean:.6g}"
             )
+            if column.total is not None:
+                print(f"  sum: {column.total}")
+            if column.total_note is not None:
+                print(f"  sum unavailable: {column.total_note}")
         for frequency in column.top_values:
             print(f"  {frequency.value}: {frequency.count}")
 
