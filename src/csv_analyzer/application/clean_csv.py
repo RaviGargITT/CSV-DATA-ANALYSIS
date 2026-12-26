@@ -1,15 +1,35 @@
 from pathlib import Path
 
+from csv_analyzer.application.access_control import run_authorized
+from csv_analyzer.domain.access_control import ProtectedAction, UserSession
 from csv_analyzer.domain.cleaning import (
     CleaningOptions,
     CleaningSummary,
+    CsvCleaningError,
     clean_table,
 )
-from csv_analyzer.infrastructure.csv_reader import CsvTable, read_csv
+from csv_analyzer.infrastructure.csv_reader import CsvInputError, CsvTable, read_csv
 from csv_analyzer.infrastructure.csv_writer import CsvOutputError, write_csv
+from csv_analyzer.infrastructure.security_repository import SecurityRepository
 
 
 def clean_csv(
+    input_path: str | Path,
+    output_path: str | Path,
+    options: CleaningOptions,
+    session: UserSession,
+    security: SecurityRepository,
+) -> CleaningSummary:
+    return run_authorized(
+        security,
+        session,
+        ProtectedAction.CLEAN,
+        lambda: _clean_csv(input_path, output_path, options),
+        (CsvInputError, CsvCleaningError, CsvOutputError),
+    )
+
+
+def _clean_csv(
     input_path: str | Path,
     output_path: str | Path,
     options: CleaningOptions,

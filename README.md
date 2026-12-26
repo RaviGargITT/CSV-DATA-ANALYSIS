@@ -25,7 +25,7 @@ read-only by default; derived data and reports will be written separately.
 
 ## Implemented
 
-Steps 1 through 6 are in place. The `profile` command reads a CSV as UTF-8 (also
+Steps 1 through 7 are in place. The `profile` command reads a CSV as UTF-8 (also
 accepting a UTF-8 BOM), checks its header and row widths, and displays:
 
 - Row and column counts.
@@ -72,6 +72,27 @@ Workflow input and output paths are resolved relative to the workflow JSON
 file unless absolute paths are supplied. Workflow definitions reject unknown
 fields and invalid step options rather than silently ignoring them.
 
+Local accounts are stored in SQLite in the user's `~/.csv-analyzer/` directory
+by default; set `CSV_ANALYZER_DB` to use a different database path. Passwords
+are stored as salted PBKDF2-HMAC-SHA256 verifiers, never as plain text. The
+application asks users to sign in for each CLI invocation and ends the session
+when that command finishes. The first account is created with `setup`; only a
+Maintainer can create additional accounts.
+
+| Capability | Operator | Maintainer | Reviewer |
+| --- | --- | --- | --- |
+| Profile, analyze, validate | Yes | Yes | Yes |
+| Clean data and run workflows | Yes | Yes | No |
+| Add user accounts | No | Yes | No |
+| View own audit history | Yes | Yes | Yes |
+| View all users' audit history | No | Yes | No |
+
+Permissions are checked in application services, not just in the CLI. Protected
+actions and access denials are recorded in a local append-only audit table;
+the application provides no way to edit or delete those events. Audit details
+avoid CSV cell contents. The SQLite database should still be protected as a
+local file by the operating system.
+
 ## Project layout
 
 ```text
@@ -83,7 +104,7 @@ fields and invalid step options rather than silently ignoring them.
 │   └── csv_analyzer/
 │       ├── application/       # Use-case orchestration
 │       ├── domain/            # Core data structures and analysis rules
-│       ├── infrastructure/    # CSV files and workflow definitions
+│       ├── infrastructure/    # CSV, workflow, account and audit storage
 │       ├── presentation/      # CLI commands and output
 │       └── reporting/         # Workflow execution reports
 └── tests/
@@ -113,7 +134,28 @@ py -m pip install -e ".[dev]"
 py -m pytest
 ```
 
-Profile a file:
+Create the initial Maintainer account once, then sign in whenever the CLI
+prompts. Passwords are entered through a hidden prompt:
+
+```powershell
+csv-analyzer setup
+```
+
+Create additional accounts while signed in as a Maintainer:
+
+```powershell
+csv-analyzer user add operator1 --role operator
+csv-analyzer user add reviewer1 --role reviewer
+```
+
+View your audit history, or all history as a Maintainer:
+
+```powershell
+csv-analyzer history
+csv-analyzer history --all --json
+```
+
+Protected commands require an account and prompt for credentials:
 
 ```powershell
 csv-analyzer profile .\data\example.csv
@@ -132,6 +174,10 @@ Use `--json` with `profile`, `analyze`, `validate`, or `clean` to write the
 corresponding result to standard output as JSON. `run` writes its execution
 report to the path provided by `--report`; the report's parent folder must
 already exist.
+
+Exit code `3` indicates sign-in failure or insufficient permissions. To keep
+the account database in a project-specific location, set
+`$env:CSV_ANALYZER_DB` before running the CLI.
 
 Try the included examples from the project root:
 

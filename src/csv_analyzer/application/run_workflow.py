@@ -1,11 +1,17 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
+from csv_analyzer.application.access_control import record_action, require_permission
 from csv_analyzer.application.analyze_csv import analyze_csv
 from csv_analyzer.application.clean_csv import clean_csv
 from csv_analyzer.application.profile_csv import profile_csv
 from csv_analyzer.application.validate_csv import validate_csv
 from csv_analyzer.domain.cleaning import CleaningOptions, CsvCleaningError
+from csv_analyzer.domain.access_control import (
+    AuthorizationError,
+    ProtectedAction,
+    UserSession,
+)
 from csv_analyzer.domain.workflow import (
     AnalyzeStep,
     CleanStep,
@@ -19,8 +25,10 @@ from csv_analyzer.domain.workflow import (
 from csv_analyzer.infrastructure.csv_reader import CsvInputError
 from csv_analyzer.infrastructure.csv_writer import CsvOutputError
 from csv_analyzer.infrastructure.workflow_reader import (
+    WorkflowDefinitionError,
     read_workflow,
 )
+from csv_analyzer.infrastructure.security_repository import SecurityRepository
 from csv_analyzer.reporting.workflow_report import (
     WorkflowReportError,
     write_workflow_report,
@@ -30,10 +38,23 @@ from csv_analyzer.reporting.workflow_report import (
 def run_workflow(
     definition_path: str | Path,
     report_path: str | Path,
+    session: UserSession,
+    security: SecurityRepository,
 ) -> WorkflowRunReport:
-    workflow = read_workflow(definition_path)
-    destination = Path(report_path).resolve()
-    _check_report_destination(workflow, destination)
+    principal = require_permission(security, session, ProtectedAction.RUN_WORKFLOW)
+    try:
+        workflow = read_workflow(definition_path)
+        destination = Path(report_path).resolve()
+        _check_report_destination(workflow, destination)
+    except (WorkflowDefinitionError, WorkflowReportError) as error:
+        record_action(
+            security,
+            principal,
+            ProtectedAction.RUN_WORKFLOW,
+            "failed",
+            {"error": str(error)},
+        )
+        raise
 
     started_at = _current_timestamp()
     step_results: list[WorkflowStepResult] = []
@@ -42,8 +63,19 @@ def run_workflow(
 
     for number, step in enumerate(workflow.steps, start=1):
         try:
-            step_result = _run_step(number, step, current_input)
-        except (CsvInputError, CsvCleaningError, CsvOutputError) as error:
+            step_result = _run_step(
+                number,
+                step,
+                current_input,
+                session,
+                security,
+            )
+        except (
+            AuthorizationError,
+            CsvInputError,
+            CsvCleaningError,
+            CsvOutputError,
+        ) as error:
             step_results.append(
                 WorkflowStepResult(
                     number=number,
@@ -73,7 +105,24 @@ def run_workflow(
         completed_at=_current_timestamp(),
         steps=tuple(step_results),
     )
-    write_workflow_report(destination, report)
+    try:
+        write_workflow_report(destination, report)
+    except WorkflowReportError as error:
+        record_action(
+            security,
+            principal,
+            ProtectedAction.RUN_WORKFLOW,
+            "failed",
+            {"error": str(error)},
+        )
+        raise
+    record_action(
+        security,
+        principal,
+        ProtectedAction.RUN_WORKFLOW,
+        "success" if run_status == "success" else "failed",
+        {"status": run_status, "step_count": len(step_results)},
+    )
     return report
 
 
@@ -81,16 +130,20 @@ def _run_step(
     number: int,
     step: WorkflowStep,
     input_path: Path,
+    session: UserSession,
+    security: SecurityRepository,
 ) -> WorkflowStepResult:
     if isinstance(step, ProfileStep):
-        result = profile_csv(input_path).to_dict()
+        result = profile_csv(input_path, session, security).to_dict()
         return _successful_step(number, "profile", input_path, result)
     if isinstance(step, AnalyzeStep):
-        result = analyze_csv(input_path).to_dict()
+        result = analyze_csv(input_path, session, security).to_dict()
         return _successful_step(number, "analyze", input_path, result)
     if isinstance(step, ValidateStep):
         report = validate_csv(
             input_path,
+            session,
+            security,
             required_columns=step.required_columns,
             unique_columns=step.unique_columns,
         )
@@ -114,6 +167,8 @@ def _run_step(
                 drop_duplicate_rows=step.drop_duplicate_rows,
                 selected_columns=step.selected_columns,
             ),
+            session,
+            security,
         )
         return WorkflowStepResult(
             number=number,
