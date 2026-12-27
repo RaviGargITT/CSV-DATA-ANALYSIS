@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from dataclasses import replace
 from pathlib import Path
 from time import perf_counter
@@ -21,7 +20,6 @@ from csv_analyzer.domain.workflow import (
     CleanStep,
     ProfileStep,
     ValidateStep,
-    WorkflowDefinition,
     WorkflowRunReport,
     WorkflowStep,
     WorkflowStepResult,
@@ -32,10 +30,18 @@ from csv_analyzer.infrastructure.workflow_reader import (
     WorkflowDefinitionError,
     read_workflow,
 )
-from csv_analyzer.infrastructure.security_repository import SecurityRepository
+from csv_analyzer.infrastructure.security_repository import (
+    SecurityRepository,
+    SecurityStoreError,
+)
 from csv_analyzer.reporting.workflow_report import (
     WorkflowReportError,
     write_workflow_report,
+)
+from csv_analyzer.reporting.dataset_report import DatasetReportError
+from csv_analyzer.application.workflow_destinations import (
+    check_report_destination,
+    current_timestamp,
 )
 
 
@@ -55,7 +61,7 @@ def run_workflow(
             if detailed_report_directory is not None
             else None
         )
-        _check_report_destination(
+        check_report_destination(
             workflow,
             destination,
             detailed_destination,
@@ -70,7 +76,7 @@ def run_workflow(
         )
         raise
 
-    started_at = _current_timestamp()
+    started_at = current_timestamp()
     execution_id = str(uuid4())
     step_results: list[WorkflowStepResult] = []
     current_input = workflow.input_path
@@ -122,7 +128,7 @@ def run_workflow(
         report_path=str(destination),
         status=run_status,
         started_at=started_at,
-        completed_at=_current_timestamp(),
+        completed_at=current_timestamp(),
         actor_username=principal.username,
         actor_role=principal.role.value,
         detailed_report_path=(
@@ -155,13 +161,27 @@ def run_workflow(
         },
     )
     if detailed_report_directory is not None:
-        create_detailed_report(
-            current_input,
-            detailed_report_directory,
-            session,
-            security,
-            workflow_report_path=destination,
-        )
+        try:
+            create_detailed_report(
+                current_input,
+                detailed_report_directory,
+                session,
+                security,
+                workflow_report_path=destination,
+            )
+        except (CsvInputError, DatasetReportError, SecurityStoreError) as error:
+            record_action(
+                security,
+                principal,
+                ProtectedAction.RUN_WORKFLOW,
+                "failed",
+                {
+                    "execution_id": execution_id,
+                    "status": "failed",
+                    "error": str(error),
+                },
+            )
+            raise
     return report
 
 
@@ -250,46 +270,3 @@ def _operation_name(step: WorkflowStep) -> str:
     raise TypeError(f"Unsupported workflow step: {type(step).__name__}")
 
 
-def _check_report_destination(
-    workflow: WorkflowDefinition,
-    destination: Path,
-    detailed_destination: Path | None = None,
-) -> None:
-    if not destination.parent.is_dir():
-        raise WorkflowReportError(
-            f"Workflow report directory does not exist: '{destination.parent}'."
-        )
-    if destination.exists():
-        raise WorkflowReportError(
-            f"Workflow report path already exists: '{destination}'."
-        )
-
-    protected_paths = {
-        workflow.definition_path,
-        workflow.input_path,
-        *(step.output_path for step in workflow.steps if isinstance(step, CleanStep)),
-    }
-    if destination in protected_paths:
-        raise WorkflowReportError(
-            "Workflow report path must not match the workflow, input, or a clean output path."
-        )
-    if detailed_destination is None:
-        return
-    if detailed_destination.exists():
-        raise WorkflowReportError(
-            f"Detailed report directory already exists: '{detailed_destination}'."
-        )
-    if not detailed_destination.parent.is_dir():
-        raise WorkflowReportError(
-            "Detailed report parent directory does not exist: "
-            f"'{detailed_destination.parent}'."
-        )
-    if detailed_destination in {*protected_paths, destination}:
-        raise WorkflowReportError(
-            "Detailed report directory must not match the workflow, input, "
-            "execution report, or a clean output path."
-        )
-
-
-def _current_timestamp() -> str:
-    return datetime.now(timezone.utc).isoformat()

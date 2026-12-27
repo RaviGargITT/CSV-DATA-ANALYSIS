@@ -26,6 +26,7 @@ def test_report_command_generates_complete_bundle(capsys, tmp_path) -> None:
     assert exit_code == 0
     assert "Detailed report generated" in result.out
     assert report["validation"]["is_valid"] is True
+    assert (output / "report.pdf").read_bytes().startswith(b"%PDF-")
     assert (output / "report.html").is_file()
     assert (output / "summary.md").is_file()
     assert (output / "validation_rules.csv").is_file()

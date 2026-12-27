@@ -75,15 +75,19 @@ failure, timestamps, and overall status. Reports are written even for failed
 runs, and existing report files are never overwritten.
 
 The `report` command analyzes one dataset and writes a new report directory
-containing a navigable `report.html`, `summary.md`, strict-JSON `report.json`,
-and complete CSV exports for columns, frequencies, outliers, validation rule
-outcomes and findings, correlations, workflow operations, value differences,
-audit history, and the analyzed row snapshot. Numeric columns include population standard
-deviation, interpolated percentiles, histograms, and IQR outlier row references.
-Date columns report their range; mixed columns are marked and do not receive
-misleading numeric summaries. Numeric column pairs include Pearson correlation
-when defined. The HTML shows a bounded number of validation findings; CSV and
-JSON exports retain the complete details.
+containing a navigable `report.html`, printable `report.pdf`, `summary.md`,
+strict-JSON `report.json`, and complete CSV exports for columns, frequencies,
+outliers, validation rule outcomes and findings, correlations, workflow
+operations, value differences, audit history, and the analyzed row snapshot.
+The PDF explains dataset-level and column-level findings, suggests generic
+follow-up uses based on detected field types, and draws numeric/category
+distributions as vector charts rather than raster images. It does not infer a
+business domain or claim that a correlation is causal. Numeric columns include
+population standard deviation, interpolated percentiles, histograms, and IQR
+outlier row references. Date columns report their range; mixed columns are
+marked and do not receive misleading numeric summaries. Numeric column pairs
+include Pearson correlation when defined. The HTML shows a bounded number of
+validation findings; CSV and JSON exports retain the complete details.
 
 The report quality metric is the equal-weight average of completeness,
 record-level validity, and exact-row uniqueness. Its formula and the
@@ -99,9 +103,20 @@ available in the current pipeline.
 Generate a report independently, or request a detailed bundle with a workflow:
 
 ```powershell
-csv-analyzer report .\examples\customers_messy.csv --output-dir .\reports\customer_analysis --required-column customer_id --unique-column customer_id
+csv-analyzer report .\examples\customers_messy.csv --output-dir .\reports\customer_analysis_demo --required-column customer_id --unique-column customer_id
 csv-analyzer run .\examples\customer_workflow.json --report .\reports\customer_run.json --detailed-report-dir .\reports\customer_details
 ```
+
+Open the generated PDF with:
+
+```powershell
+Start-Process .\reports\customer_analysis_demo\report.pdf
+```
+
+The PDF explains what the data shows and suggests general ways to use the
+results. Open `report.html` for a navigable version and links to the complete
+exports. For your own CSV, replace the example input path with its path; report
+output directories must be new.
 
 The parent directory must already exist, and output directories must be new.
 `report` also accepts `--workflow-report` to associate an existing workflow

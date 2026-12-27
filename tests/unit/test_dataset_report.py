@@ -2,6 +2,7 @@ import json
 import math
 
 from csv_analyzer.reporting.dataset_report import generate_dataset_report
+from csv_analyzer.reporting.dataset_report_narrative import build_narrative
 
 
 def test_report_includes_statistics_outliers_and_all_validation_rules(tmp_path) -> None:
@@ -133,3 +134,21 @@ def test_report_calculates_correlations_and_marks_constant_pairs_undefined(
     assert correlations[("x", "y")]["pearson_r"] == 1
     assert correlations[("x", "constant")]["status"] == "undefined"
     assert (output / "correlations.csv").is_file()
+
+
+def test_report_creates_interpretable_vector_pdf_for_generic_columns(tmp_path) -> None:
+    source = tmp_path / "input.csv"
+    source.write_text(
+        "measure,group\n1,East\n2,East\n3,West\n100,West\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "report"
+
+    report = generate_dataset_report(source, output)
+    narrative = build_narrative(report)
+    pdf = (output / "report.pdf").read_bytes()
+
+    assert pdf.startswith(b"%PDF-")
+    assert b"/Subtype /Image" not in pdf
+    assert any("measure" in item and "ranges from" in item for item in narrative["observations"])
+    assert any("group" in item and "category mix" in item for item in narrative["potential_uses"])

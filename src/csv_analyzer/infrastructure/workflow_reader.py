@@ -41,7 +41,10 @@ def read_workflow(path: str | Path) -> WorkflowDefinition:
     if not isinstance(raw_steps, list) or not raw_steps:
         raise WorkflowDefinitionError("Workflow 'steps' must be a non-empty array.")
 
-    steps = tuple(_parse_step(step, index, definition_path.parent) for index, step in enumerate(raw_steps, start=1))
+    steps = tuple(
+        _parse_step(step, index, definition_path.parent)
+        for index, step in enumerate(raw_steps, start=1)
+    )
     return WorkflowDefinition(
         name=name.strip(),
         definition_path=definition_path,

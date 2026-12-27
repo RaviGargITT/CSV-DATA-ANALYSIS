@@ -1,16 +1,17 @@
-import hashlib
 import json
-import os
 import sqlite3
 import time
 from contextlib import contextmanager
-from dataclasses import dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterator
 
 from csv_analyzer.domain.access_control import UserPrincipal, UserRole
-
+from csv_analyzer.infrastructure.security_models import AuditEvent, StoredUser
+from csv_analyzer.infrastructure.security_utils import (
+    _current_timestamp,
+    database_path,
+    hash_session_token,
+)
 
 class SecurityStoreError(Exception):
     """Raised when local account or audit storage fails."""
@@ -18,24 +19,6 @@ class SecurityStoreError(Exception):
 
 class InitialSetupAlreadyComplete(Exception):
     """Raised when initial account setup has already been completed."""
-
-
-@dataclass(frozen=True)
-class StoredUser:
-    username: str
-    role: UserRole
-    password_hash: str
-
-
-@dataclass(frozen=True)
-class AuditEvent:
-    event_id: int
-    occurred_at: str
-    username: str | None
-    role: str | None
-    action: str
-    outcome: str
-    details: dict[str, object]
 
 
 class SecurityRepository:
@@ -302,18 +285,3 @@ class SecurityRepository:
                 json.dumps(details, ensure_ascii=False, allow_nan=False),
             ),
         )
-
-
-def database_path() -> Path:
-    configured_path = os.environ.get("CSV_ANALYZER_DB")
-    if configured_path:
-        return Path(configured_path).expanduser()
-    return Path.home() / ".csv-analyzer" / "platform.sqlite3"
-
-
-def hash_session_token(token: str) -> str:
-    return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-def _current_timestamp() -> str:
-    return datetime.now(timezone.utc).isoformat()
