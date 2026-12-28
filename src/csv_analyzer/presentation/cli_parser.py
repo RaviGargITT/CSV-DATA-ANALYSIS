@@ -7,7 +7,7 @@ from csv_analyzer.domain.access_control import UserRole
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="csv-analyzer",
-        description="Inspect, validate, clean, analyze, and report on CSV data.",
+        description="Inspect, validate, clean, analyze, and report on CSV/XLSX data.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser(
@@ -44,8 +44,15 @@ def _build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Write audit events as JSON.",
     )
-    profile_command = commands.add_parser("profile", help="Profile a CSV file.")
-    profile_command.add_argument("csv_path", type=Path, help="Path to the CSV file.")
+    profile_command = commands.add_parser(
+        "profile",
+        help="Profile a CSV or Excel .xlsx file.",
+    )
+    profile_command.add_argument(
+        "csv_path",
+        type=Path,
+        help="Path to a .csv or .xlsx file.",
+    )
     profile_command.add_argument(
         "--json",
         action="store_true",
@@ -55,7 +62,11 @@ def _build_parser() -> argparse.ArgumentParser:
         "analyze",
         help="Summarize columns and assess data quality.",
     )
-    analyze_command.add_argument("csv_path", type=Path, help="Path to the CSV file.")
+    analyze_command.add_argument(
+        "csv_path",
+        type=Path,
+        help="Path to a .csv or .xlsx file.",
+    )
     analyze_command.add_argument(
         "--json",
         action="store_true",
@@ -63,9 +74,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     validate_command = commands.add_parser(
         "validate",
-        help="Check a CSV file for common data issues.",
+        help="Check a CSV or Excel .xlsx file for common data issues.",
     )
-    validate_command.add_argument("csv_path", type=Path, help="Path to the CSV file.")
+    validate_command.add_argument(
+        "csv_path",
+        type=Path,
+        help="Path to a .csv or .xlsx file.",
+    )
     validate_command.add_argument(
         "--required-column",
         action="append",
@@ -87,9 +102,13 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     clean_command = commands.add_parser(
         "clean",
-        help="Clean or transform a CSV into a new output file.",
+        help="Clean or transform a CSV/XLSX file into a new CSV.",
     )
-    clean_command.add_argument("csv_path", type=Path, help="Source CSV file.")
+    clean_command.add_argument(
+        "csv_path",
+        type=Path,
+        help="Source .csv or .xlsx file.",
+    )
     clean_command.add_argument(
         "--output",
         required=True,
@@ -150,7 +169,7 @@ def _build_parser() -> argparse.ArgumentParser:
     dataset_report_command.add_argument(
         "csv_path",
         type=Path,
-        help="CSV file to analyze and report.",
+        help="CSV or Excel .xlsx file to analyze and report.",
     )
     dataset_report_command.add_argument(
         "--output-dir",
@@ -163,7 +182,7 @@ def _build_parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="NAME",
-        help="Require a CSV column; may be supplied more than once.",
+        help="Require a column in the input; may be supplied more than once.",
     )
     dataset_report_command.add_argument(
         "--unique-column",

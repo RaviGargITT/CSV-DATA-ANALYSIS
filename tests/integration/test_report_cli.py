@@ -71,7 +71,10 @@ def test_reviewer_is_allowed_to_generate_reports(capsys, monkeypatch, tmp_path) 
         "reviewer password",
     )
     monkeypatch.setattr("builtins.input", lambda prompt="": "reviewer")
-    monkeypatch.setattr("getpass.getpass", lambda prompt="": "reviewer password")
+    monkeypatch.setattr(
+        "csv_analyzer.presentation.password_input.read_password",
+        lambda prompt="": "reviewer password",
+    )
     source = tmp_path / "input.csv"
     output = tmp_path / "report"
     source.write_text("id\n1\n", encoding="utf-8")

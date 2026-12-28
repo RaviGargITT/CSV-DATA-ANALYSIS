@@ -19,7 +19,7 @@ def build_narrative(report: dict[str, object]) -> dict[str, list[str]]:
             "record-level quality cannot be assessed."
         )
 
-    missing_cells = sum(column["missing_count"] for column in columns)
+    missing_cells = overview["missing_cell_count"]
     if missing_cells:
         observations.append(
             f"{missing_cells} missing cell(s) were found. Review the affected "

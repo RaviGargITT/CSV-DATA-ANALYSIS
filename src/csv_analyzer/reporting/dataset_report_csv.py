@@ -1,7 +1,7 @@
 import csv
 import json
 from pathlib import Path
-from typing import Any
+from typing import Iterable, Sequence
 
 from csv_analyzer.infrastructure.csv_reader import CsvTable
 from csv_analyzer.reporting.dataset_report_charts import _write_charts
@@ -11,8 +11,26 @@ def _write_csv_tables(
     directory: Path,
     report: dict[str, object],
     table: CsvTable,
+    display_columns: list[dict[str, object]],
 ) -> None:
     columns = report["columns"]
+    _write_column_statistics(directory, columns)
+    _write_frequencies(directory, columns)
+    _write_outliers(directory, columns)
+    _write_validation_rules(directory, report["validation"]["executed_rules"])
+    _write_validation_findings(directory, report["validation"]["findings"])
+    _write_correlations(directory, report["analysis"]["correlations"])
+    _write_operations(directory, report["transformations"]["operations"])
+    _write_value_differences(directory, report["transformations"]["value_differences"])
+    _write_audit_history(directory, report["audit_history"])
+    _write_dataset_rows(directory, table)
+    _write_charts(directory / "charts", display_columns)
+
+
+def _write_column_statistics(
+    directory: Path,
+    columns: list[dict[str, object]],
+) -> None:
     _write_csv(
         directory / "columns.csv",
         (
@@ -51,6 +69,12 @@ def _write_csv_tables(
             for column in columns
         ),
     )
+
+
+def _write_frequencies(
+    directory: Path,
+    columns: list[dict[str, object]],
+) -> None:
     _write_csv(
         directory / "frequencies.csv",
         ("column", "value", "count", "percentage"),
@@ -60,6 +84,12 @@ def _write_csv_tables(
             for item in column["frequencies"]
         ),
     )
+
+
+def _write_outliers(
+    directory: Path,
+    columns: list[dict[str, object]],
+) -> None:
     _write_csv(
         directory / "outliers.csv",
         ("column", "data_row_number", "value", "lower_bound", "upper_bound", "method"),
@@ -76,6 +106,12 @@ def _write_csv_tables(
             for item in column["outliers"]
         ),
     )
+
+
+def _write_validation_rules(
+    directory: Path,
+    rules: list[dict[str, object]],
+) -> None:
     _write_csv(
         directory / "validation_rules.csv",
         (
@@ -99,9 +135,15 @@ def _write_csv_tables(
                 item["issue_percentage_of_rows"],
                 item["message"],
             )
-            for item in report["validation"]["executed_rules"]
+            for item in rules
         ),
     )
+
+
+def _write_validation_findings(
+    directory: Path,
+    findings: list[dict[str, object]],
+) -> None:
     _write_csv(
         directory / "validation_findings.csv",
         (
@@ -121,9 +163,15 @@ def _write_csv_tables(
                 item["value"],
                 item["reason"],
             )
-            for item in report["validation"]["findings"]
+            for item in findings
         ),
     )
+
+
+def _write_correlations(
+    directory: Path,
+    correlations: list[dict[str, object]],
+) -> None:
     _write_csv(
         directory / "correlations.csv",
         ("left_column", "right_column", "pearson_r", "status", "note"),
@@ -135,9 +183,15 @@ def _write_csv_tables(
                 item["status"],
                 item["note"],
             )
-            for item in report["analysis"]["correlations"]
+            for item in correlations
         ),
     )
+
+
+def _write_operations(
+    directory: Path,
+    operations: list[dict[str, object]],
+) -> None:
     _write_csv(
         directory / "operations.csv",
         ("step_number", "input_path", "output_path", "summary_json"),
@@ -148,9 +202,15 @@ def _write_csv_tables(
                 operation["output_path"],
                 json.dumps(operation["summary"], ensure_ascii=False),
             )
-            for operation in report["transformations"]["operations"]
+            for operation in operations
         ),
     )
+
+
+def _write_value_differences(
+    directory: Path,
+    differences: list[dict[str, object]],
+) -> None:
     _write_csv(
         directory / "value_differences.csv",
         ("change_type", "row_number", "values_json", "note"),
@@ -161,9 +221,15 @@ def _write_csv_tables(
                 json.dumps(item["values"], ensure_ascii=False),
                 item["note"],
             )
-            for item in report["transformations"]["value_differences"]
+            for item in differences
         ),
     )
+
+
+def _write_audit_history(
+    directory: Path,
+    events: list[dict[str, object]],
+) -> None:
     _write_csv(
         directory / "audit_history.csv",
         ("event_id", "occurred_at", "username", "role", "action", "outcome", "details_json"),
@@ -177,9 +243,12 @@ def _write_csv_tables(
                 item.get("outcome"),
                 json.dumps(item.get("details", {}), ensure_ascii=False),
             )
-            for item in report["audit_history"]
+            for item in events
         ),
     )
+
+
+def _write_dataset_rows(directory: Path, table: CsvTable) -> None:
     _write_csv(
         directory / "rows.csv",
         ("data_row_number", *table.headers),
@@ -188,14 +257,13 @@ def _write_csv_tables(
             for row_number, row in enumerate(table.rows, start=1)
         ),
     )
-    _write_charts(directory / "charts", report["columns"])
 
 
 
 def _write_csv(
     path: Path,
     headers: tuple[str, ...],
-    rows: Any,
+    rows: Iterable[Sequence[object]],
 ) -> None:
     with path.open("x", encoding="utf-8", newline="") as file:
         writer = csv.writer(file)

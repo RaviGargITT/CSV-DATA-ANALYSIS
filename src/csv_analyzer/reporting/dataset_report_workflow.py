@@ -3,7 +3,7 @@ from pathlib import Path
 import uuid
 
 from csv_analyzer.domain.analysis import AnalysisReport, analyze_table
-from csv_analyzer.infrastructure.csv_reader import CsvInputError, CsvTable, read_csv
+from csv_analyzer.infrastructure.csv_reader import CsvInputError, CsvTable, read_table
 
 
 def _workflow_execution_id(workflow: dict[str, object] | None) -> str:
@@ -70,7 +70,7 @@ def _transformation_analysis(
     differences: list[dict[str, object]] = []
     if initial_input.is_file() and source.is_file():
         try:
-            original = read_csv(initial_input)
+            original = read_table(initial_input)
             original_analysis = analyze_table(original.headers, original.rows)
             final_analysis = analyze_table(final_table.headers, final_table.rows)
             before_after = {

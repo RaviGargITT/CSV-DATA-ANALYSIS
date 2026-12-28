@@ -7,12 +7,17 @@ from pathlib import Path
 from csv_analyzer.domain.analysis import AnalysisReport
 from csv_analyzer.domain.profile import profile_rows
 from csv_analyzer.domain.validation import ValidationReport
-from csv_analyzer.infrastructure.csv_reader import CsvInputError, CsvTable, read_csv
+from csv_analyzer.infrastructure.csv_reader import CsvTable
 from csv_analyzer.reporting.dataset_report_errors import DatasetReportError
 from csv_analyzer.reporting.dataset_report_quality import (
     _correlations,
     _insights,
     _report_quality,
+)
+from csv_analyzer.reporting.dataset_report_selection import (
+    DETAILED_COLUMN_LIMIT,
+    select_detailed_columns,
+    selection_note,
 )
 from csv_analyzer.reporting.dataset_report_stats import _analyze_column
 from csv_analyzer.reporting.dataset_report_validation import _validation_analysis
@@ -75,6 +80,7 @@ def _build_report(
     quality = _report_quality(analysis, validation_details)
     correlations = _correlations(table.headers, table.rows, columns)
     insights = _insights(columns, not validation.is_valid, quality, correlations)
+    detailed_columns = select_detailed_columns(columns, len(table.rows))
     transformations = _transformation_analysis(workflow, source, table)
     execution = {
         "execution_id": execution_id,
@@ -110,10 +116,24 @@ def _build_report(
             "rows_with_missing_cells": sum(
                 any(not value.strip() for value in row) for row in table.rows
             ),
+            "missing_cell_count": sum(
+                column["missing_count"] for column in columns
+            ),
             "duplicate_row_count": analysis.duplicate_row_count,
             "inferred_types": dict(Counter(item["inferred_type"] for item in columns)),
         },
         "columns": list(columns),
+        "presentation": {
+            "detailed_column_limit": DETAILED_COLUMN_LIMIT,
+            "detailed_column_count": len(detailed_columns),
+            "detailed_column_names": [
+                column["name"] for column in detailed_columns
+            ],
+            "column_selection_note": selection_note(
+                len(detailed_columns),
+                len(columns),
+            ),
+        },
         "quality": quality,
         "validation": validation_details,
         "analysis": {

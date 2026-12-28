@@ -171,6 +171,7 @@ def test_identifiers_and_constants_are_excluded_and_all_histogram_bins_are_shown
     chart = build_distribution_chart(columns["measure"])
     narrative = build_narrative(report)
 
+    assert report["presentation"]["detailed_column_names"] == ["measure"]
     assert columns["Id"]["analysis_role"] == "identifier"
     assert columns["Id"]["statistics_status"] == "excluded"
     assert "mean" not in columns["Id"]
@@ -189,4 +190,56 @@ def test_identifiers_and_constants_are_excluded_and_all_histogram_bins_are_shown
     assert chart is not None
     assert len(chart.values) == 10
     assert sum(count for _, count in chart.values) == 12
-    assert not (tmp_path / "report" / "charts" / "column-001.svg").exists()
+    assert (tmp_path / "report" / "charts" / "column-001.svg").exists()
+
+
+def test_wide_report_limits_human_analysis_but_preserves_full_exports(
+    tmp_path,
+) -> None:
+    source = tmp_path / "wide.csv"
+    metric_names = [f"metric_{index:02}" for index in range(30)]
+    headers = [
+        *metric_names,
+        "sparse_metric",
+        "free_text",
+        "record_id",
+        "constant",
+    ]
+    rows = [
+        [
+            *(str((row_index + 1) * (column_index + 2)) for column_index in range(30)),
+            str(row_index) if row_index < 5 else "",
+            f"note_{row_index}",
+            str(row_index + 1),
+            "same",
+        ]
+        for row_index in range(20)
+    ]
+    source.write_text(
+        ",".join(headers)
+        + "\n"
+        + "\n".join(",".join(row) for row in rows)
+        + "\n",
+        encoding="utf-8",
+    )
+    output = tmp_path / "wide-report"
+
+    report = generate_dataset_report(source, output)
+
+    displayed_names = report["presentation"]["detailed_column_names"]
+    assert displayed_names == metric_names[:25]
+    assert len(report["columns"]) == 34
+    assert len(report["analysis"]["correlations"]) == 31 * 30 // 2
+    assert len(json.loads((output / "report.json").read_text())["columns"]) == 34
+    assert len((output / "columns.csv").read_text().splitlines()) == 35
+    assert len((output / "correlations.csv").read_text().splitlines()) == 466
+    assert len(list((output / "charts").glob("*.svg"))) == 25
+
+    html = (output / "report.html").read_text(encoding="utf-8")
+    column_section = html.split('<section id="columns">', 1)[1].split(
+        "</section>",
+        1,
+    )[0]
+    assert "<td>metric_00</td>" in column_section
+    assert "<td>metric_29</td>" not in column_section
+    assert "Showing 25 of 34 columns" in column_section

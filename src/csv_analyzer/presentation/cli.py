@@ -1,5 +1,4 @@
 import argparse
-import getpass
 import sys
 from pathlib import Path
 from typing import Sequence
@@ -46,6 +45,7 @@ from csv_analyzer.presentation.cli_output import (
     _print_validation_report,
 )
 from csv_analyzer.presentation.cli_parser import _build_parser
+from csv_analyzer.presentation import password_input
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _build_parser()
@@ -89,7 +89,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         username = input("Username: ")
-        password = getpass.getpass("Password: ")
+        password = password_input.read_password("Password: ")
         session = authenticate(security, username, password)
     except AuthenticationError as error:
         print(f"Sign-in failed: {error}", file=sys.stderr)
@@ -206,8 +206,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _setup_command(security: SecurityRepository) -> int:
     username = input("Create Maintainer username: ")
-    password = getpass.getpass("Create password (at least 12 characters): ")
-    confirmation = getpass.getpass("Confirm password: ")
+    password = password_input.read_password(
+        "Create password (at least 12 characters): "
+    )
+    confirmation = password_input.read_password("Confirm password: ")
     if password != confirmation:
         try:
             security.record_audit_event(
@@ -236,8 +238,10 @@ def _add_user_command(
     security: SecurityRepository,
 ) -> int:
     principal = require_permission(security, session, ProtectedAction.ADD_USER)
-    password = getpass.getpass("New account password (at least 12 characters): ")
-    confirmation = getpass.getpass("Confirm password: ")
+    password = password_input.read_password(
+        "New account password (at least 12 characters): "
+    )
+    confirmation = password_input.read_password("Confirm password: ")
     if password != confirmation:
         security.record_audit_event(
             principal.username,

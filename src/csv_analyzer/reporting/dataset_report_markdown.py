@@ -25,6 +25,8 @@ def _write_markdown(path: Path, report: dict[str, object]) -> None:
         "",
         "## Column findings",
         "",
+        report["presentation"]["column_selection_note"],
+        "",
         "| Column | Type | Missing | Unique | Mean | Median | Outliers |",
         "| --- | --- | ---: | ---: | ---: | ---: | ---: |",
     ]

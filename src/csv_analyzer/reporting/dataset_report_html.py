@@ -58,6 +58,7 @@ def _write_html(path: Path, report: dict[str, object]) -> None:
         f"<p>{_escape(quality.get('explanation', 'Score unavailable for this dataset.'))}</p>",
         "</section>",
         '<section id="columns"><h2>Column analysis</h2>',
+        f"<p>{_escape(report['presentation']['column_selection_note'])}</p>",
         _column_table(report["columns"]),
         _charts_html(report["columns"]),
         "</section>",

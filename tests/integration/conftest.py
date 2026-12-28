@@ -16,6 +16,6 @@ def authenticated_cli(monkeypatch, tmp_path):
     setup_initial_maintainer(repository, "test-maintainer", TEST_PASSWORD)
     monkeypatch.setattr("builtins.input", lambda prompt="": "test-maintainer")
     monkeypatch.setattr(
-        "getpass.getpass",
+        "csv_analyzer.presentation.password_input.read_password",
         lambda prompt="": TEST_PASSWORD,
     )

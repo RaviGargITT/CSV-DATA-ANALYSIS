@@ -8,7 +8,7 @@ from csv_analyzer.domain.cleaning import (
     CsvCleaningError,
     clean_table,
 )
-from csv_analyzer.infrastructure.csv_reader import CsvInputError, CsvTable, read_csv
+from csv_analyzer.infrastructure.csv_reader import CsvInputError, CsvTable, read_table
 from csv_analyzer.infrastructure.csv_writer import CsvOutputError, write_csv
 from csv_analyzer.infrastructure.security_repository import SecurityRepository
 
@@ -37,9 +37,9 @@ def _clean_csv(
     source = Path(input_path)
     destination = Path(output_path)
     if source.resolve() == destination.resolve():
-        raise CsvOutputError("Output path must be different from the source CSV path.")
+        raise CsvOutputError("Output path must be different from the source input path.")
 
-    source_table = read_csv(source)
+    source_table = read_table(source)
     cleaned_table = clean_table(source_table.headers, source_table.rows, options)
     write_csv(
         destination,

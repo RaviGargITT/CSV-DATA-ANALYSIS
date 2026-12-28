@@ -1,8 +1,9 @@
 # CSV Data Analysis & Reporting Platform
 
 A local Python command-line application for inspecting, validating, cleaning,
-and analyzing CSV files, then producing traceable reports. Source files are
-read-only by default; derived data and reports will be written separately.
+and analyzing CSV and Excel `.xlsx` files, then producing traceable reports.
+Source files are read-only by default; derived data and reports will be written
+separately.
 
 ## Development roadmap
 
@@ -23,12 +24,20 @@ read-only by default; derived data and reports will be written separately.
 8. **Harden and document the application** — test end-to-end behavior and
    describe usage and limitations.
 9. **Generate detailed dataset reports** — export navigable HTML and complete
-   Markdown, JSON, CSV, processing, and audit details.
+   Markdown summaries, full JSON/CSV analysis, processing, and audit details.
 
 ## Implemented
 
-Steps 1 through 9 are in place. The `profile` command reads a CSV as UTF-8 (also
-accepting a UTF-8 BOM), checks its header and row widths, and displays:
+Steps 1 through 9 are in place. The data commands accept CSV files encoded as
+UTF-8 (also accepting a UTF-8 BOM) and Excel `.xlsx` workbooks. For workbooks,
+the active worksheet is read; formulas require a saved cached result, and Excel
+error cells are rejected with a cell-specific message. Headers and row widths
+are checked. Files that contain known PDF, ZIP/workbook, JSON, HTML/XML/SVG, or
+binary signatures are rejected as non-CSV input. Header-only files and files
+with no nonblank data values are rejected. A structurally valid one-column
+text dataset is still accepted; without a domain schema the app cannot decide
+whether arbitrary cell values are meaningful for a particular business task.
+The `profile` command displays:
 
 - Row and column counts.
 - Per-column inferred type, missing value count, and distinct value count.
@@ -79,6 +88,8 @@ containing a navigable `report.html`, printable `report.pdf`, `summary.md`,
 strict-JSON `report.json`, and complete CSV exports for columns, frequencies,
 outliers, validation rule outcomes and findings, correlations, workflow
 operations, value differences, audit history, and the analyzed row snapshot.
+Report bundles include the full analyzed row snapshot and may include cell
+values in validation findings; store and share them as sensitive data.
 The PDF explains dataset-level and column-level findings, suggests generic
 follow-up uses based on detected field types, and draws numeric/category
 distributions as vector charts rather than raster images. It does not infer a
@@ -90,10 +101,17 @@ include Pearson correlation when defined; the PDF also shows these results as
 a color-coded heatmap. Columns named like identifiers (for example `id`,
 `customer_id`, or `recordKey`), unique sequential integer columns, and
 constant-valued columns are excluded from measurement charts and correlations.
-They remain listed with the reason for exclusion. Sequential-number detection
-is a heuristic, so review the report's classification when a sequence might
-represent a real measurement. The HTML shows a bounded number of validation
-findings; CSV and JSON exports retain the complete details.
+They remain listed with the reason for exclusion in the complete machine-readable
+results. Sequential-number detection is a heuristic, so review the report's
+classification when a sequence might represent a real measurement. Human-readable
+PDF, HTML, and Markdown reports show at most 25 useful, non-identifier and
+non-constant columns. Selection prioritizes completeness, recognized field type,
+and useful value diversity, weighted 55%, 30%, and 15%; near-unique
+text/category fields are ranked lower.
+The reports state how many columns are shown. `report.json`, `columns.csv`, and
+`correlations.csv` retain complete results for every column. The HTML shows a
+bounded number of validation findings; CSV and JSON exports retain the complete
+details.
 
 The report quality metric is the equal-weight average of completeness,
 record-level validity, and exact-row uniqueness. Its formula and the
@@ -110,6 +128,7 @@ Generate a report independently, or request a detailed bundle with a workflow:
 
 ```powershell
 csv-analyzer report .\examples\customers_messy.csv --output-dir .\reports\customer_analysis_demo --required-column customer_id --unique-column customer_id
+csv-analyzer report .\path\to\workbook.xlsx --output-dir .\reports\workbook_analysis
 csv-analyzer run .\examples\customer_workflow.json --report .\reports\customer_run.json --detailed-report-dir .\reports\customer_details
 ```
 
@@ -121,8 +140,9 @@ Start-Process .\reports\customer_analysis_demo\report.pdf
 
 The PDF explains what the data shows and suggests general ways to use the
 results. Open `report.html` for a navigable version and links to the complete
-exports. For your own CSV, replace the example input path with its path; report
-output directories must be new.
+exports. For your own CSV or `.xlsx` workbook, replace the example input path
+with its path; workbook analysis uses its active worksheet. Report output
+directories must be new.
 
 The parent directory must already exist, and output directories must be new.
 `report` also accepts `--workflow-report` to associate an existing workflow
@@ -138,6 +158,30 @@ are stored as salted PBKDF2-HMAC-SHA256 verifiers, never as plain text. The
 application asks users to sign in for each CLI invocation and ends the session
 when that command finishes. The first account is created with `setup`; only a
 Maintainer can create additional accounts.
+
+On an interactive Windows console, password entry displays one `*` per
+character; the entered password itself is not printed. The three roles are:
+
+- **Operator:** profile, analyze, validate, generate reports, clean data, run
+  workflows, and view their own audit history.
+- **Reviewer:** profile, analyze, validate, generate reports, and view their
+  own audit history. Reviewers cannot clean data, run workflows, or manage users.
+- **Maintainer:** all supported actions, including creating accounts and viewing
+  all users' audit history.
+
+The initial `setup` account is a Maintainer. A Maintainer assigns a role when
+creating an account, for example:
+
+```powershell
+csv-analyzer user add analyst1 --role operator
+csv-analyzer user add reviewer1 --role reviewer
+```
+
+Each CLI command signs in and ends its session when the command completes. To
+use a different account, enter that account's username at the next sign-in
+prompt. Roles belong to accounts; there is currently no command to change an
+existing account's role, so a Maintainer must create an account with the desired
+role.
 
 | Capability | Operator | Maintainer | Reviewer |
 | --- | --- | --- | --- |
@@ -198,12 +242,37 @@ py -m pip install -e ".[dev]"
 py -m pytest
 ```
 
+Keep the virtual environment active when using `csv-analyzer`, so the project
+uses its installed Excel and PDF dependencies. If you do not activate it, run
+the command with `.\.venv\Scripts\csv-analyzer.exe`.
+
 Create the initial Maintainer account once, then sign in whenever the CLI
 prompts. Passwords are entered through a hidden prompt:
 
 ```powershell
 csv-analyzer setup
 ```
+
+### Complete analysis run
+
+Run these commands from the project root. Replace the sample path with your
+CSV or `.xlsx` file. Create the initial account only once per local database;
+each protected command prompts you to sign in.
+
+```powershell
+New-Item -ItemType Directory -Force .\reports | Out-Null
+csv-analyzer profile "C:\path\to\your_file.xlsx"
+csv-analyzer analyze "C:\path\to\your_file.xlsx"
+csv-analyzer report "C:\path\to\your_file.xlsx" --output-dir .\reports\analysis_01
+Start-Process .\reports\analysis_01\report.pdf
+```
+
+`profile` shows structure and basic statistics; `analyze` adds numeric
+summaries and a quality score; `report` produces the detailed PDF, HTML,
+Markdown, JSON, CSV exports, and selected charts. Open `report.html` for a
+browsable report. The output folder must not already exist. For `.xlsx`, the
+active worksheet is analyzed. In a wide workbook, human-readable reports show
+up to 25 selected columns while machine-readable exports keep all columns.
 
 Create additional accounts while signed in as a Maintainer:
 
@@ -245,8 +314,9 @@ the account database in a project-specific location, set
 
 ## Current limitations
 
-- CSV files are read fully into memory. Streaming and chunk processing are not
-  implemented, so very large files may require substantial memory.
+- Datasets are fully loaded into memory for analysis. Streaming and chunk
+  processing are not implemented, so very large files may require substantial
+  memory.
 - CSV input currently supports UTF-8 and UTF-8 with a BOM; other encodings are
   not configurable.
 - Validation currently checks missing cells, duplicate rows, required
@@ -267,7 +337,7 @@ the account database in a project-specific location, set
   operating-system account permissions; audit-table protections are enforced
   by the application and SQLite triggers, not by a separate tamper-proof
   service.
-- Detailed reports also load the complete CSV into memory. Grouped summaries,
+- Detailed reports also load the complete dataset into memory. Grouped summaries,
   configurable correlation thresholds, and stable-key record matching are not
   implemented.
 

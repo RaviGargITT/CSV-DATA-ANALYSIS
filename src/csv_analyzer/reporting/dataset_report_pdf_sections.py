@@ -51,6 +51,12 @@ def _build_story(
     story.append(_paragraph("Potential ways to use these results", styles["heading"]))
     story.extend(_bullets(narrative["potential_uses"], styles))
     story.append(_paragraph("Column-by-column analysis", styles["heading"]))
+    story.append(
+        _paragraph(
+            _safe(report["presentation"]["column_selection_note"]),
+            styles["body"],
+        )
+    )
     story.extend(_column_sections(report["columns"], styles))
     story.extend(_relationship_sections(report, styles))
     story.extend(_validation_sections(report["validation"], styles))
@@ -127,7 +133,12 @@ def _column_sections(
                 )
             )
     if not columns:
-        story.append(_paragraph("The CSV has no columns to profile.", styles["body"]))
+        story.append(
+            _paragraph(
+                "No columns were selected for detailed analysis.",
+                styles["body"],
+            )
+        )
     return story
 
 

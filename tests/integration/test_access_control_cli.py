@@ -57,7 +57,7 @@ def test_setup_command_creates_the_first_maintainer_account(
     monkeypatch.setattr("builtins.input", lambda prompt="": "first-admin")
     password_prompts = iter((password, password))
     monkeypatch.setattr(
-        "getpass.getpass",
+        "csv_analyzer.presentation.password_input.read_password",
         lambda prompt="": next(password_prompts),
     )
 

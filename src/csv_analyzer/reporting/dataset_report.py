@@ -8,7 +8,7 @@ from pathlib import Path
 
 from csv_analyzer.domain.analysis import analyze_table
 from csv_analyzer.domain.validation import validate_table
-from csv_analyzer.infrastructure.csv_reader import CsvInputError, CsvTable, read_csv
+from csv_analyzer.infrastructure.csv_reader import CsvInputError, CsvTable, read_table
 from csv_analyzer.reporting.dataset_report_builder import (
     _build_report,
     _read_workflow_report,
@@ -40,7 +40,7 @@ def generate_dataset_report(
     source = Path(csv_path).resolve()
     destination = Path(output_directory).resolve()
     try:
-        table = read_csv(source)
+        table = read_table(source)
         analysis = analyze_table(table.headers, table.rows)
         validation = validate_table(
             table.headers,
@@ -103,11 +103,12 @@ def _export_bundle(
         tempfile.mkdtemp(prefix=f".{destination.name}-", dir=destination.parent)
     )
     try:
+        display_report = _presentation_report(report)
         _write_json(staging / "report.json", report)
-        _write_markdown(staging / "summary.md", report)
-        _write_html(staging / "report.html", report)
-        write_pdf_report(staging / "report.pdf", report)
-        _write_csv_tables(staging, report, table)
+        _write_markdown(staging / "summary.md", display_report)
+        _write_html(staging / "report.html", display_report)
+        write_pdf_report(staging / "report.pdf", display_report)
+        _write_csv_tables(staging, report, table, display_report["columns"])
         os.rename(staging, destination)
     except DatasetReportError:
         shutil.rmtree(staging, ignore_errors=True)
@@ -115,6 +116,36 @@ def _export_bundle(
     except (OSError, csv.Error, TypeError, ValueError) as error:
         shutil.rmtree(staging, ignore_errors=True)
         raise DatasetReportError(f"Could not export report bundle: {error}") from error
+
+
+def _presentation_report(report: dict[str, object]) -> dict[str, object]:
+    presentation = report["presentation"]
+    selected_names = set(presentation["detailed_column_names"])
+    columns = [
+        column for column in report["columns"]
+        if column["name"] in selected_names
+    ]
+    correlations = [
+        item
+        for item in report["analysis"]["correlations"]
+        if item["left_column"] in selected_names
+        and item["right_column"] in selected_names
+    ]
+    analysis = {
+        **report["analysis"],
+        "correlations": correlations,
+        "insights": _insights(
+            tuple(columns),
+            not report["validation"]["is_valid"],
+            report["quality"],
+            correlations,
+        ),
+    }
+    return {
+        **report,
+        "columns": columns,
+        "analysis": analysis,
+    }
 
 
 def _write_json(path: Path, report: dict[str, object]) -> None:
