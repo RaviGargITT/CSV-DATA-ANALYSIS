@@ -10,7 +10,10 @@ from csv_analyzer.reporting.dataset_report_pdf_layout import (
     _table,
 )
 from csv_analyzer.reporting.dataset_report_narrative import build_narrative
-from csv_analyzer.reporting.pdf_charts import build_distribution_chart
+from csv_analyzer.reporting.pdf_charts import (
+    build_correlation_heatmap,
+    build_distribution_chart,
+)
 
 
 def _build_story(
@@ -62,6 +65,15 @@ def _column_sections(
     story: list[object] = []
     for column in columns:
         story.append(_paragraph(_safe(column["name"]), styles["column"]))
+        if column.get("analysis_role") in {"identifier", "constant"}:
+            story.append(
+                _paragraph(
+                    "Excluded from measurement and relationship analysis: "
+                    + _safe(column["analysis_note"]),
+                    styles["body"],
+                )
+            )
+            continue
         values = (
             ("Detected type", column["inferred_type"]),
             ("Present", column["present_count"]),
@@ -105,7 +117,7 @@ def _column_sections(
                             (
                                 item["value"],
                                 item["count"],
-                                f"{_display_score(item['percentage'])}%",
+                                f"{item['percentage']:.1f}%",
                             )
                             for item in frequencies[:8]
                         ],
@@ -125,6 +137,17 @@ def _relationship_sections(
 ) -> list[object]:
     correlations = report["analysis"]["correlations"]
     story: list[object] = [_paragraph("Relationships between numeric fields", styles["heading"])]
+    heatmap = build_correlation_heatmap(report["columns"], correlations)
+    if heatmap is not None:
+        story.extend([heatmap, Spacer(1, 4 * mm)])
+        story.append(
+            _paragraph(
+                "Heatmap colors: blue indicates positive association, red "
+                "indicates negative association, and stronger color indicates "
+                "a larger absolute correlation.",
+                styles["body"],
+            )
+        )
     if not correlations:
         story.append(_paragraph("No numeric column pairs were available.", styles["body"]))
         return story
@@ -136,7 +159,7 @@ def _relationship_sections(
                     (
                         item["left_column"],
                         item["right_column"],
-                        _display_score(item["pearson_r"]),
+                        _format_correlation(item["pearson_r"]),
                         item["status"],
                     )
                     for item in correlations
@@ -148,12 +171,19 @@ def _relationship_sections(
     )
     story.append(
         _paragraph(
-            "Pearson correlation describes linear association only. It does not "
-            "show that one field causes changes in another.",
+            "Pearson correlation describes overall linear association only. "
+            "It does not show that one field causes changes in another; "
+            "relationships can differ across categories or subgroups.",
             styles["body"],
         )
     )
     return story
+
+
+def _format_correlation(value: object) -> str:
+    if not isinstance(value, (int, float)):
+        return "Undefined"
+    return f"{value:.3f}"
 
 
 def _validation_sections(

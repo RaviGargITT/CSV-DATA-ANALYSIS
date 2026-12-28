@@ -3,6 +3,10 @@ import math
 
 from csv_analyzer.reporting.dataset_report import generate_dataset_report
 from csv_analyzer.reporting.dataset_report_narrative import build_narrative
+from csv_analyzer.reporting.pdf_charts import (
+    build_correlation_heatmap,
+    build_distribution_chart,
+)
 
 
 def test_report_includes_statistics_outliers_and_all_validation_rules(tmp_path) -> None:
@@ -132,7 +136,8 @@ def test_report_calculates_correlations_and_marks_constant_pairs_undefined(
         for item in report["analysis"]["correlations"]
     }
     assert correlations[("x", "y")]["pearson_r"] == 1
-    assert correlations[("x", "constant")]["status"] == "undefined"
+    assert ("x", "constant") not in correlations
+    assert report["columns"][2]["analysis_role"] == "constant"
     assert (output / "correlations.csv").is_file()
 
 
@@ -152,3 +157,36 @@ def test_report_creates_interpretable_vector_pdf_for_generic_columns(tmp_path) -
     assert b"/Subtype /Image" not in pdf
     assert any("measure" in item and "ranges from" in item for item in narrative["observations"])
     assert any("group" in item and "category mix" in item for item in narrative["potential_uses"])
+
+
+def test_identifiers_and_constants_are_excluded_and_all_histogram_bins_are_shown(
+    tmp_path,
+) -> None:
+    source = tmp_path / "input.csv"
+    rows = "\n".join(f"{index},{index * 2},fixed" for index in range(1, 13))
+    source.write_text(f"Id,measure,constant\n{rows}\n", encoding="utf-8")
+
+    report = generate_dataset_report(source, tmp_path / "report")
+    columns = {column["name"]: column for column in report["columns"]}
+    chart = build_distribution_chart(columns["measure"])
+    narrative = build_narrative(report)
+
+    assert columns["Id"]["analysis_role"] == "identifier"
+    assert columns["Id"]["statistics_status"] == "excluded"
+    assert "mean" not in columns["Id"]
+    assert columns["constant"]["analysis_role"] == "constant"
+    assert columns["constant"]["statistics_status"] == "excluded"
+    assert all(
+        "Id" not in f"{item['left_column']} {item['right_column']}"
+        for item in report["analysis"]["correlations"]
+    )
+    heatmap = build_correlation_heatmap(
+        report["columns"],
+        report["analysis"]["correlations"],
+    )
+    assert heatmap is None
+    assert all("Id" not in item for item in narrative["observations"])
+    assert chart is not None
+    assert len(chart.values) == 10
+    assert sum(count for _, count in chart.values) == 12
+    assert not (tmp_path / "report" / "charts" / "column-001.svg").exists()

@@ -9,7 +9,7 @@ def _column_table(columns: list[dict[str, object]]) -> str:
     headings = (
         "Column", "Type", "Present", "Missing", "Missing %", "Unique",
         "Duplicate values", "Mean", "Median", "Mode", "Std dev", "Min", "Max",
-        "P25", "P75", "Outliers",
+        "P25", "P75", "Outliers", "Analysis role", "Analysis note",
     )
     rows = []
     for column in columns:
@@ -35,6 +35,8 @@ def _column_table(columns: list[dict[str, object]]) -> str:
                     percentiles.get("25"),
                     percentiles.get("75"),
                     len(column["outliers"]),
+                    column["analysis_role"],
+                    column.get("analysis_note"),
                 )
             )
             + "</tr>"

@@ -86,8 +86,14 @@ business domain or claim that a correlation is causal. Numeric columns include
 population standard deviation, interpolated percentiles, histograms, and IQR
 outlier row references. Date columns report their range; mixed columns are
 marked and do not receive misleading numeric summaries. Numeric column pairs
-include Pearson correlation when defined. The HTML shows a bounded number of
-validation findings; CSV and JSON exports retain the complete details.
+include Pearson correlation when defined; the PDF also shows these results as
+a color-coded heatmap. Columns named like identifiers (for example `id`,
+`customer_id`, or `recordKey`), unique sequential integer columns, and
+constant-valued columns are excluded from measurement charts and correlations.
+They remain listed with the reason for exclusion. Sequential-number detection
+is a heuristic, so review the report's classification when a sequence might
+represent a real measurement. The HTML shows a bounded number of validation
+findings; CSV and JSON exports retain the complete details.
 
 The report quality metric is the equal-weight average of completeness,
 record-level validity, and exact-row uniqueness. Its formula and the

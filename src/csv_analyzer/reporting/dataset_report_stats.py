@@ -4,6 +4,7 @@ from collections import Counter
 from datetime import date, datetime
 
 from csv_analyzer.domain.profile import ColumnProfile
+from csv_analyzer.reporting.dataset_report_roles import identify_column_role
 
 
 def _analyze_column(
@@ -12,6 +13,7 @@ def _analyze_column(
     rows: tuple[tuple[str, ...], ...],
 ) -> dict[str, object]:
     values = tuple(row[index] for row in rows)
+    role = identify_column_role(profile.name, values)
     present = tuple(value.strip() for value in values if value.strip())
     frequencies = Counter(present)
     result: dict[str, object] = {
@@ -29,6 +31,7 @@ def _analyze_column(
         ),
         "statistics_status": "not_applicable",
         "statistics_note": "Column is not inferred as a homogeneous numeric/date column.",
+        "analysis_role": "measurement",
         "mode": _modes(frequencies),
         "frequencies": [
             {"value": value, "count": count, "percentage": _percentage(count, len(present))}
@@ -39,6 +42,16 @@ def _analyze_column(
         ],
         "outliers": [],
     }
+    if role is not None:
+        result["analysis_role"], result["analysis_note"] = role
+        result["statistics_status"] = "excluded"
+        result["statistics_note"] = role[1]
+        result["mode"] = []
+        result["frequencies"] = []
+        if role[0] == "identifier":
+            result["unique_count"] = len(set(present))
+            result["duplicate_value_count"] = len(present) - len(set(present))
+        return result
     if not present:
         result["statistics_note"] = "No non-missing values are available."
         result["statistics_status"] = "unavailable"

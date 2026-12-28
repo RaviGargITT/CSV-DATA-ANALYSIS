@@ -71,6 +71,7 @@ def _correlations(
         column for column in columns
         if column["statistics_status"] == "available"
         and column["inferred_type"] in {"integer", "number"}
+        and column.get("analysis_role") not in {"identifier", "constant"}
     ]
     result = []
     header_indexes = {name: index for index, name in enumerate(headers)}

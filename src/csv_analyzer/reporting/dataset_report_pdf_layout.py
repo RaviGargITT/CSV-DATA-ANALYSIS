@@ -136,7 +136,11 @@ def _safe(value: object) -> str:
 
 
 def _display_score(value: object) -> str:
-    return "Not available" if value is None else str(value)
+    if value is None:
+        return "Not available"
+    if isinstance(value, (int, float)):
+        return format(value, ",.4g")
+    return str(value)
 
 
 def _draw_page_footer(canvas: object, document: object) -> None:

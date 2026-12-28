@@ -21,7 +21,7 @@ def _write_csv_tables(
             "duplicate_value_count", "mode", "mean", "median",
             "standard_deviation", "minimum", "maximum", "percentiles",
             "date_span_days", "histogram", "outlier_count", "statistics_status",
-            "statistics_note",
+            "statistics_note", "analysis_role", "analysis_note",
         ),
         (
             (
@@ -45,6 +45,8 @@ def _write_csv_tables(
                 len(column["outliers"]),
                 column["statistics_status"],
                 column["statistics_note"],
+                column["analysis_role"],
+                column.get("analysis_note"),
             )
             for column in columns
         ),

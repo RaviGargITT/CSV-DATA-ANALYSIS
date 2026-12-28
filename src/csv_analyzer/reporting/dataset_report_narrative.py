@@ -51,6 +51,8 @@ def build_narrative(report: dict[str, object]) -> dict[str, list[str]]:
         )
 
     for column in columns:
+        if column.get("analysis_role") in {"identifier", "constant"}:
+            continue
         name = str(column["name"])
         kind = column["inferred_type"]
         missing = column["missing_count"]
@@ -135,7 +137,8 @@ def build_narrative(report: dict[str, object]) -> dict[str, list[str]]:
             observations.append(
                 f"'{item['left_column']}' and '{item['right_column']}' show a "
                 f"strong {direction} linear association (r={correlation:.2f}). "
-                "Association does not establish cause and effect."
+                "This is an overall pattern, may vary across subgroups, and "
+                "does not establish cause and effect."
             )
 
     if not uses:
