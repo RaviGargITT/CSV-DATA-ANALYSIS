@@ -1,0 +1,4 @@
+customer_id,name,city,orders,active
+C001,Amina Khan,Seattle,4,true
+C002,Jon Bell,Austin,2,false
+C003,Mia Chen,Portland,7,true

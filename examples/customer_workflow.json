@@ -1,0 +1,21 @@
+{
+  "name": "Clean and analyze customers",
+  "input": "customers_messy.csv",
+  "steps": [
+    {
+      "type": "clean",
+      "output": "../data/output/customers_cleaned.csv",
+      "trim_whitespace": true,
+      "drop_empty_rows": true,
+      "drop_duplicate_rows": true
+    },
+    {
+      "type": "validate",
+      "required_columns": ["customer_id", "name"],
+      "unique_columns": ["customer_id"]
+    },
+    {
+      "type": "analyze"
+    }
+  ]
+}
