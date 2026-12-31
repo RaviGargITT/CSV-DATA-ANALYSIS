@@ -26,12 +26,12 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     history_command = commands.add_parser(
         "history",
-        help="View your own audit history; Maintainers may use --all.",
+        help="View your own audit history; Reviewers and Maintainers may use --all.",
     )
     history_command.add_argument(
         "--all",
         action="store_true",
-        help="View audit history for all users (Maintainer only).",
+        help="View audit history for all users (Reviewer or Maintainer).",
     )
     history_command.add_argument(
         "--limit",

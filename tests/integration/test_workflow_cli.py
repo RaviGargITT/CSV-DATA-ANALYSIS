@@ -41,6 +41,25 @@ def test_run_command_executes_steps_and_saves_report(capsys, tmp_path) -> None:
     assert all(step["status"] == "success" for step in report["steps"])
 
 
+def test_run_command_accepts_python_underscore_integers(capsys, tmp_path) -> None:
+    source = tmp_path / "underscores.csv"
+    source.write_text("quantity\n1_000\n2_500\n", encoding="utf-8")
+    workflow_path = tmp_path / "workflow.json"
+    report_path = tmp_path / "report.json"
+    _write_workflow(
+        workflow_path,
+        source,
+        [{"type": "profile"}, {"type": "analyze"}],
+    )
+
+    exit_code = main(["run", str(workflow_path), "--report", str(report_path)])
+
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert exit_code == 0
+    assert all(step["status"] == "success" for step in report["steps"])
+    assert report["steps"][0]["result"]["columns"][0]["inferred_type"] == "integer"
+
+
 def test_run_command_persists_failed_validation_and_stops(capsys, tmp_path) -> None:
     source = tmp_path / "input.csv"
     source.write_text("id\n1\n1\n", encoding="utf-8")

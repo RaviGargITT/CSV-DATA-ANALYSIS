@@ -164,8 +164,8 @@ character; the entered password itself is not printed. The three roles are:
 
 - **Operator:** profile, analyze, validate, generate reports, clean data, run
   workflows, and view their own audit history.
-- **Reviewer:** profile, analyze, validate, generate reports, and view their
-  own audit history. Reviewers cannot clean data, run workflows, or manage users.
+- **Reviewer:** profile, analyze, validate, generate reports, and view audit
+  history for all users. Reviewers cannot clean data, run workflows, or manage users.
 - **Maintainer:** all supported actions, including creating accounts and viewing
   all users' audit history.
 
@@ -190,7 +190,7 @@ role.
 | Clean data and run workflows | Yes | Yes | No |
 | Add user accounts | No | Yes | No |
 | View own audit history | Yes | Yes | Yes |
-| View all users' audit history | No | Yes | No |
+| View all users' audit history | No | Yes | Yes |
 
 Permissions are checked in application services, not just in the CLI. Protected
 actions and access denials are recorded in a local append-only audit table;
@@ -200,6 +200,76 @@ local file by the operating system.
 
 Step 9 adds end-to-end regression tests and documents current behavior and
 limitations. Run all tests with `python -m pytest`.
+
+## Architecture & Design Decisions
+
+### Folder and code organization
+
+The project uses a **layered architecture** with presentation, application,
+domain, infrastructure, and reporting boundaries:
+
+- `presentation/` contains the argparse CLI, output formatting, and masked
+  password input.
+- `application/` contains use-case orchestration and authentication/authorization
+  checks.
+- `domain/` contains the data, role, profile, analysis, validation, cleaning,
+  and workflow rules.
+- `infrastructure/` contains CSV/XLSX readers, CSV writing, SQLite accounts,
+  password hashing, audit storage, and workflow file loading.
+- `reporting/` contains HTML, PDF, Markdown, JSON/CSV export, chart, and
+  narrative generation.
+
+This layering keeps file formats, permissions, and external libraries outside
+the core rules and makes the same behavior reusable by CLI and tests. Unit
+tests cover domain rules and edge cases; integration tests cover CLI flows,
+roles, reports, and workflows.
+
+### Key technology choices
+
+- **Python 3.11+** provides a portable local CLI, dataclasses, and standard
+  library support without a server deployment requirement.
+- **argparse** keeps commands and options explicit and avoids a heavier CLI
+  framework for this local application.
+- **SQLite** provides durable local accounts and append-only audit history with
+  no separate database process; it is a better fit than PostgreSQL/MySQL for
+  zero-config single-user and small-team use.
+- **PBKDF2-HMAC-SHA256** provides a standard library-only salted password
+  verifier. It avoids storing plain passwords while keeping dependencies low.
+- **openpyxl** is used for `.xlsx` reading because it supports workbook sheets,
+  formulas, cells, and formula-error metadata. It is not used for source-file
+  modification.
+- **ReportLab** generates printable vector-based PDFs and vector charts without
+  requiring a web/browser rendering service.
+- **pytest** provides isolated unit and CLI integration coverage with temporary
+  files and databases.
+
+### AI steering and implementation decisions
+
+The AI was directed to follow a layered structure rather than placing parsing,
+authorization, analysis, and PDF generation in the CLI. It was also instructed
+to split large report/CLI modules by responsibility and keep source modules near
+the project guideline of roughly 300 lines. This became especially important
+when the detailed report grew; the implementation was separated into builders,
+statistics, quality, validation, selection, charts, HTML/PDF/Markdown writers,
+and export modules instead of retaining one large report implementation.
+
+The initial master prompt established the whole project behavior: build a
+generic local CSV/XLSX analysis CLI that profiles, validates, cleans, analyzes,
+runs workflows, enforces local role-based accounts, and exports traceable PDF,
+HTML, Markdown, JSON, and CSV reports. It also required clean-code structure,
+focused tests, actionable errors, and README setup instructions.
+
+```text
+Create and review a Python CSV data-analysis CLI project using clean-code and
+layered architecture principles. Add profile, validate, clean, analyze, run-
+workflow, and detailed-report capabilities; support generic CSV and Excel data;
+exclude identifiers and constants from measurement analysis; produce accurate
+PDF/HTML/Markdown/JSON/CSV reports with charts; add local role-based account,
+password masking, permission, and audit functionality; handle difficult and
+invalid inputs without tracebacks; keep modules focused and reasonably sized;
+add unit and integration tests; and document setup, roles, usage, limitations,
+and architecture.
+```
 
 ## Project layout
 

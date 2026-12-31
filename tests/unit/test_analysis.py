@@ -61,3 +61,16 @@ def test_analysis_reports_when_float_total_exceeds_finite_range() -> None:
     assert report.columns[0].maximum == 1.7e308
     assert report.columns[0].total is None
     assert report.columns[0].total_note is not None
+
+
+def test_analysis_accepts_integer_tokens_with_python_numeric_underscores() -> None:
+    report = analyze_table(
+        ("quantity",),
+        (("1_000",), ("2_500",), ("-3_000",)),
+    )
+
+    column = report.columns[0]
+    assert column.inferred_type == "integer"
+    assert column.minimum == -3000
+    assert column.maximum == 2500
+    assert column.total == 500

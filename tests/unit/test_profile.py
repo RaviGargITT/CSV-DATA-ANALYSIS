@@ -32,3 +32,15 @@ def test_profile_treats_non_finite_numeric_tokens_as_text() -> None:
     assert profile.columns[0].inferred_type == "text"
     assert profile.columns[0].minimum is None
     assert profile.columns[0].maximum is None
+
+
+def test_profile_accepts_integer_tokens_with_python_numeric_underscores() -> None:
+    profile = profile_rows(
+        ("quantity",),
+        (("1_000",), ("2_500",), ("-3_000",)),
+    )
+
+    assert profile.columns[0].inferred_type == "integer"
+    assert profile.columns[0].minimum == -3000
+    assert profile.columns[0].maximum == 2500
+    assert profile.columns[0].mean == 500 / 3

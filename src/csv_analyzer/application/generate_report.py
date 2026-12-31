@@ -1,7 +1,11 @@
 from pathlib import Path
 
 from csv_analyzer.application.access_control import record_action, require_permission
-from csv_analyzer.domain.access_control import ProtectedAction, UserSession
+from csv_analyzer.domain.access_control import (
+    ProtectedAction,
+    UserSession,
+    role_allows,
+)
 from csv_analyzer.infrastructure.csv_reader import CsvInputError
 from csv_analyzer.infrastructure.security_repository import (
     SecurityRepository,
@@ -35,7 +39,7 @@ def generate_report(
         }
         for event in security.list_audit_events(
             username=None
-            if principal.role.value == "maintainer"
+            if role_allows(principal.role, ProtectedAction.VIEW_ALL_HISTORY)
             else principal.username,
             limit=500,
         )

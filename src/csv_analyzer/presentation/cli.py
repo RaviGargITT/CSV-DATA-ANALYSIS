@@ -198,6 +198,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             SecurityStoreError,
             JsonOutputError,
             DatasetReportError,
+            ValueError,
+            TypeError,
+            OverflowError,
         ) as error:
             print(f"Error: {error}", file=sys.stderr)
             return 2

@@ -3,6 +3,7 @@ import math
 
 from csv_analyzer.reporting.dataset_report import generate_dataset_report
 from csv_analyzer.reporting.dataset_report_narrative import build_narrative
+from csv_analyzer.reporting.dataset_report_pdf import write_pdf_report
 from csv_analyzer.reporting.pdf_charts import (
     build_correlation_heatmap,
     build_distribution_chart,
@@ -157,6 +158,27 @@ def test_report_creates_interpretable_vector_pdf_for_generic_columns(tmp_path) -
     assert b"/Subtype /Image" not in pdf
     assert any("measure" in item and "ranges from" in item for item in narrative["observations"])
     assert any("group" in item and "category mix" in item for item in narrative["potential_uses"])
+
+
+def test_report_pdf_escapes_markup_characters_in_source_metadata(tmp_path) -> None:
+    source_directory = tmp_path / "sales&q1"
+    source_directory.mkdir()
+    source = source_directory / "sales.csv"
+    output = tmp_path / "escaped-report"
+    source.write_text("measure,group\n1,East\n2,West\n", encoding="utf-8")
+
+    report = generate_dataset_report(source, output)
+    report["execution"]["generated_at"] = "2026-01-01T10:20<&> \"review\""
+    report["execution"]["execution_id"] = "<id&one>"
+    pdf = (output / "report.pdf").read_bytes()
+    direct_pdf = tmp_path / "direct.pdf"
+    write_pdf_report(direct_pdf, report)
+
+    assert pdf.startswith(b"%PDF-")
+    assert "&" in report["execution"]["source_path"]
+    assert direct_pdf.read_bytes().startswith(b"%PDF-")
+    assert (output / "report.json").is_file()
+    assert (output / "report.html").is_file()
 
 
 def test_identifiers_and_constants_are_excluded_and_all_histogram_bins_are_shown(

@@ -125,6 +125,8 @@ def test_existing_user_cannot_assign_a_new_role_to_themselves(tmp_path) -> None:
 def test_role_permission_matrix_keeps_reviewers_read_only() -> None:
     assert role_allows(UserRole.REVIEWER, ProtectedAction.PROFILE)
     assert role_allows(UserRole.REVIEWER, ProtectedAction.VALIDATE)
+    assert role_allows(UserRole.REVIEWER, ProtectedAction.VIEW_ALL_HISTORY)
+    assert not role_allows(UserRole.OPERATOR, ProtectedAction.VIEW_ALL_HISTORY)
     assert not role_allows(UserRole.REVIEWER, ProtectedAction.CLEAN)
     assert not role_allows(UserRole.REVIEWER, ProtectedAction.RUN_WORKFLOW)
     assert role_allows(UserRole.MAINTAINER, ProtectedAction.ADD_USER)

@@ -28,7 +28,34 @@ def test_reviewer_can_profile_but_cannot_clean(capsys, monkeypatch, tmp_path) ->
     assert any(event.action == "clean" and event.outcome == "denied" for event in reviewer_events)
 
 
-def test_only_maintainer_can_view_all_audit_history(capsys, monkeypatch) -> None:
+def test_reviewer_can_view_all_audit_history(capsys, monkeypatch, tmp_path) -> None:
+    repository = SecurityRepository(database_path())
+    assert main(["user", "add", "reviewer", "--role", "reviewer"]) == 0
+    capsys.readouterr()
+    monkeypatch.setattr("builtins.input", lambda prompt="": "reviewer")
+    source = tmp_path / "input.csv"
+    source.write_text("value\nreviewed\n", encoding="utf-8")
+    assert main(["profile", str(source)]) == 0
+    capsys.readouterr()
+
+    exit_code = main(["history", "--all"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "test-maintainer" in captured.out
+    assert "reviewer" in captured.out
+    reviewer_events = repository.list_audit_events(username="reviewer")
+    assert any(
+        event.action == "view_all_history" and event.outcome == "success"
+        for event in reviewer_events
+    )
+
+
+def test_operator_cannot_view_all_audit_history(
+    capsys,
+    monkeypatch,
+    tmp_path,
+) -> None:
     repository = SecurityRepository(database_path())
     assert main(["user", "add", "operator", "--role", "operator"]) == 0
     capsys.readouterr()

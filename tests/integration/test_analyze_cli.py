@@ -21,6 +21,18 @@ def test_analyze_command_outputs_quality_and_summaries(capsys, tmp_path) -> None
     assert "Row uniqueness:" in output
 
 
+def test_analyze_command_accepts_python_underscore_integers(capsys, tmp_path) -> None:
+    source = tmp_path / "underscores.csv"
+    source.write_text("quantity\n1_000\n2_500\n", encoding="utf-8")
+
+    exit_code = main(["analyze", str(source), "--json"])
+
+    report = json.loads(capsys.readouterr().out)
+    assert exit_code == 0
+    assert report["columns"][0]["inferred_type"] == "integer"
+    assert report["columns"][0]["total"] == 3500
+
+
 def test_analyze_command_rejects_a_non_tabular_document(capsys, tmp_path) -> None:
     source = tmp_path / "not-data.csv"
     source.write_text("<html><body>not a dataset</body></html>", encoding="utf-8")

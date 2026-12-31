@@ -59,6 +59,7 @@ _PERMISSIONS = {
             ProtectedAction.VALIDATE,
             ProtectedAction.GENERATE_REPORT,
             ProtectedAction.VIEW_OWN_HISTORY,
+            ProtectedAction.VIEW_ALL_HISTORY,
         }
     ),
 }

@@ -80,9 +80,9 @@ def _infer_type(values: tuple[str, ...]) -> tuple[str, tuple[float | int, ...]]:
         integer_values = ()
     else:
         try:
-            if all(math.isfinite(float(value)) for value in integer_values):
+            if all(math.isfinite(float(integer_value)) for integer_value in integer_values):
                 return "integer", integer_values
-        except OverflowError:
+        except (OverflowError, ValueError):
             return "text", ()
         return "text", ()
 

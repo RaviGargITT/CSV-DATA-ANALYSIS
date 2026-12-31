@@ -27,8 +27,9 @@ def _build_story(
     story: list[object] = [
         _paragraph("Dataset Analysis Report", styles["title"]),
         _paragraph(
-            f"{execution['source_path']}<br/>Generated: "
-            f"{execution['generated_at']}<br/>Execution: {execution['execution_id']}",
+            f"{_safe(execution['source_path'])}<br/>Generated: "
+            f"{_safe(execution['generated_at'])}<br/>Execution: "
+            f"{_safe(execution['execution_id'])}",
             styles["subtitle"],
         ),
         _paragraph("Executive summary", styles["heading"]),
